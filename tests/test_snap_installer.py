@@ -55,7 +55,12 @@ def test_empty_app_list_skips_snapd_installation():
 
 
 def test_missing_snap_command_is_reported_after_snapd_installation():
-    """A missing snap command should be logged after requesting snapd."""
+    """Report an unavailable snap command after requesting snapd.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
     proc = run_bash(
         snap_script(
             "\n".join(
@@ -68,9 +73,10 @@ def test_missing_snap_command_is_reported_after_snapd_installation():
         )
     )
 
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode == 1, proc.stderr
     assert "apt:snapd" in proc.stdout
     assert "snap command not available" in proc.stderr
+    print(None)
 
 
 def test_installs_snap_specs_with_their_options():
@@ -94,7 +100,12 @@ def test_installs_snap_specs_with_their_options():
 
 
 def test_failed_snap_does_not_stop_remaining_installs():
-    """A failed Snap install should be warned about and the loop should continue."""
+    """Return failure after trying each requested snap.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
     proc = run_bash(
         snap_script(
             "\n".join(
@@ -110,6 +121,7 @@ def test_failed_snap_does_not_stop_remaining_installs():
         )
     )
 
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode == 1, proc.stderr
     assert "Failed to install snap: broken" in proc.stderr
     assert "snap:install spotify" in proc.stdout
+    print(None)

@@ -12,30 +12,33 @@ install_snaps() {
 
 # install_snap_apps — install one or more snap specs ("name [options]").
 #
-# Parameters:
-#   $@ (specs...): Snap specs, each a name optionally followed by snap options.
-#
 # Ensures snapd is present, then installs each spec. Used by the per-app snap
 # components so GitKraken, Spotify, and Discord are independently selectable.
+# Parameters: $@ - snap specs, each a name optionally followed by snap flags.
+# Returns: zero if all requested snaps install, nonzero if any attempt fails.
 install_snap_apps() {
+  printf 'specs=%s\n' "$*" >&2
   if [ "$#" -eq 0 ]; then
     log "warn" "SNAP_APPS is empty; no snap apps requested, skipping snap installation"
+    printf '0\n' >&2
     return 0
   fi
   msg "Installing snap applications"
-  apt_install snapd
-  if command -v snap >/dev/null 2>&1; then
-    for app_spec in "$@"; do
-      read -r snap_name snap_options <<< "$app_spec"
-      if [ -z "${snap_options:-}" ]; then
-        msg "  Installing snap: $snap_name"
-        snap install "$snap_name" || log "warn" "Failed to install snap: $snap_name"
-      else
-        msg "  Installing snap: $snap_name with options: $snap_options"
-        snap install "$snap_name" $snap_options || log "warn" "Failed to install snap: $snap_name $snap_options"
-      fi
-    done
-  else
-    log "error" "snapd installed but snap command not available; skipping snap apps"
+  if ! apt_install snapd || ! command -v snap >/dev/null 2>&1; then
+    log "error" "snap command not available after requesting snapd"
+    printf '1\n' >&2
+    return 1
   fi
+  local app_spec status=0
+  local -a snap_arguments
+  for app_spec in "$@"; do
+    read -r -a snap_arguments <<< "$app_spec"
+    msg "  Installing snap: $app_spec"
+    if ! snap install "${snap_arguments[@]}"; then
+      log "warn" "Failed to install snap: $app_spec"
+      status=1
+    fi
+  done
+  printf '%s\n' "$status" >&2
+  return "$status"
 }
