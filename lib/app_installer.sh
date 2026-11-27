@@ -20,9 +20,9 @@ GH_CLI_APT_SOURCE="/etc/apt/sources.list.d/github-cli.list"
 # SmartGit is distributed as an official Linux archive rather than an Ubuntu
 # repository. Keep the release URL and SHA-256 together so clean installs are
 # reproducible and a changed upstream artifact cannot be installed silently.
-: "${SMARTGIT_VERSION:=26.1.052}"
-: "${SMARTGIT_ARCHIVE_URL:=https://download.smartgit.dev/smartgit/smartgit-26_1_052-linux-amd64.tar.gz}"
-: "${SMARTGIT_ARCHIVE_SHA256:=1c1c8cca8623cb336a951f2084b4681608591515d186bab7ee3f503d55e7c273}"
+: "${SMARTGIT_VERSION:=26.1.059}"
+: "${SMARTGIT_ARCHIVE_URL:=https://download.smartgit.dev/smartgit/smartgit-26_1_059-linux-amd64.tar.gz}"
+: "${SMARTGIT_ARCHIVE_SHA256:=ea7c7b7854c2e71385a8fb23814b4ec38fd8f6e63311d76a4d048754c124d50d}"
 : "${SMARTGIT_INSTALL_ROOT:=/opt}"
 : "${SMARTGIT_DESKTOP_FILE:=/usr/share/applications/smartgit.desktop}"
 : "${SMARTGIT_LAUNCHER:=/usr/local/bin/smartgit}"
