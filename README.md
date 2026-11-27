@@ -92,9 +92,9 @@ The following environment variables are supported:
 | `ALBERT_OBS_SERIES` | Override the Albert OBS Ubuntu series | Auto-detected |
 | `INSTALLER_REQUIRE_GITHUB_LOGIN` | Force GitHub login even without a TTY | `0` |
 | `INSTALLER_NO_REBOOT` | Skip the final reboot when set to `1` | `0` |
-| `SMARTGIT_VERSION` | SmartGit release directory name | `26.1.052` |
+| `SMARTGIT_VERSION` | SmartGit release directory name | `26.1.059` |
 | `SMARTGIT_ARCHIVE_URL` | SmartGit Linux archive URL | Official pinned archive |
-| `SMARTGIT_ARCHIVE_SHA256` | Expected SHA-256 for the archive | Official pinned checksum |
+| `SMARTGIT_ARCHIVE_SHA256` | Expected SHA-256 for the archive | [Official pinned checksum](https://www.smartgit.dev/download/) |
 | `SMARTGIT_INSTALL_ROOT` | Root directory for the versioned archive and stable symlink | `/opt` |
 | `INSTALLER_LOG_LEVEL` | Minimum log level: `debug`, `info`, `warn`, or `error` | `info` |
 | `INSTALLER_PRODUCTION` | Emit JSON log records when set to `1` | `0` |
@@ -243,6 +243,10 @@ bash install.sh --list-startup-components
 
 SmartGit is off for `--default` installs and remains available through
 `--select smartgit`. Changing this default does not uninstall an existing copy.
+
+Install the Snap apps through `--select snap_gitkraken,snap_spotify,snap_discord`.
+The installer attempts all selected apps and returns a nonzero status if any
+Snap installation fails.
 
 In the interactive menu, **space** toggles a component, `a`/`n` select all
 or none, and **Enter** installs the selection. GParted is enabled by default.
