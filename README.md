@@ -90,6 +90,7 @@ The following environment variables are supported:
 | `NVIDIA_DRIVER_PACKAGE` | Override automatic NVIDIA driver selection | Auto-detected |
 | `LIS_NVIDIA_APT_CONFIG_DIR` | Override NVIDIA update-policy destination for isolated testing | `/etc/apt/apt.conf.d` |
 | `ALBERT_OBS_SERIES` | Override the Albert OBS Ubuntu series | Auto-detected |
+| `LIS_ALBERT_APT_DIR` | Albert APT source and key directory root | `/etc/apt` |
 | `INSTALLER_REQUIRE_GITHUB_LOGIN` | Force GitHub login even without a TTY | `0` |
 | `INSTALLER_NO_REBOOT` | Skip the final reboot when set to `1` | `0` |
 | `SMARTGIT_VERSION` | SmartGit release directory name | `26.1.059` |
