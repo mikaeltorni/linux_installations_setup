@@ -86,29 +86,40 @@ configure_albert_applications_plugin() {
   fi
 }
 
+# Install Albert using the Ubuntu OBS repository and configure its Applications provider.
+# Parameters: none. LIS_ALBERT_APT_DIR can override the APT configuration root.
+# Returns: zero with the result reported in the installer log.
 install_albert() {
+  printf 'parameters=none\n' >&2
   local series
+  local apt_dir="${LIS_ALBERT_APT_DIR:-/etc/apt}"
+  local source_file="$apt_dir/sources.list.d/home:manuelschneid3r.list"
+  local key_file="$apt_dir/trusted.gpg.d/home_manuelschneid3r.gpg"
   series="$(detect_albert_obs_series)" || true
   if [ -z "$series" ]; then
     log "warn" "Could not detect Ubuntu codename for Albert OBS repo; skipping Albert install."
+    printf '0\n' >&2
     return 0
   fi
   msg "Installing Albert launcher from OBS (${series})"
-  if [ ! -f /etc/apt/sources.list.d/home:manuelschneid3r.list ]; then
-    echo "deb http://download.opensuse.org/repositories/home:/manuelschneid3r/${series}/ /" \
-      > /etc/apt/sources.list.d/home:manuelschneid3r.list
+  if [ ! -f "$source_file" ]; then
+    echo "deb https://download.opensuse.org/repositories/home:/manuelschneid3r/${series}/ /" > "$source_file"
     curl -fsSL "https://download.opensuse.org/repositories/home:/manuelschneid3r/${series}/Release.key" \
-      | gpg --dearmor > /etc/apt/trusted.gpg.d/home_manuelschneid3r.gpg
+      | gpg --dearmor > "$key_file"
     if ! apt update -y; then
       log "error" "apt update failed while adding Albert OBS repo; skipping Albert install."
+      printf '0\n' >&2
       return 0
     fi
   fi
   if ! apt install -y albert; then
     log "error" "Failed to install albert from OBS (${series})."
-    rm -f /etc/apt/sources.list.d/home:manuelschneid3r.list /etc/apt/trusted.gpg.d/home_manuelschneid3r.gpg
+    rm -f -- "$source_file" "$key_file"
+    printf '0\n' >&2
     return 0
   fi
   configure_albert_applications_plugin || true
   msg "Albert launcher installed"
+  printf '0\n' >&2
+  return 0
 }

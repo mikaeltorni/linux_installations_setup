@@ -73,18 +73,24 @@ def test_unsupported_release_skips_install():
     assert "Could not detect Ubuntu codename" in proc.stderr
 
 
-def test_failed_install_removes_repository_files():
-    """A failed package install should remove the newly configured repository."""
+def test_failed_install_removes_repository_files(tmp_path, monkeypatch):
+    """A failed package install should remove the newly configured repository.
+
+    Parameters: tmp_path - isolated APT directory; monkeypatch - environment fixture.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch!r}")
+    (tmp_path / "sources.list.d").mkdir()
+    (tmp_path / "trusted.gpg.d").mkdir()
+    monkeypatch.setenv("LIS_ALBERT_APT_DIR", str(tmp_path))
     proc = run_bash(
         albert_script(
             "\n".join(
                 [
                     "detect_albert_obs_series() { printf 'xUbuntu_24.04\\n'; }",
-                    "test() { return 1; }",
                     "curl() { printf 'key'; }",
                     "gpg() { cat >/dev/null; }",
                     "apt() { [ \"$1\" = update ]; }",
-                    "rm() { printf 'rm:%s\\n' \"$*\"; }",
                     "install_albert",
                 ]
             )
@@ -93,18 +99,30 @@ def test_failed_install_removes_repository_files():
 
     assert proc.returncode == 0, proc.stderr
     assert "Failed to install albert" in proc.stderr
-    assert "home:manuelschneid3r.list" in proc.stdout
-    assert "home_manuelschneid3r.gpg" in proc.stdout
+    assert not list((tmp_path / "sources.list.d").iterdir())
+    assert not list((tmp_path / "trusted.gpg.d").iterdir())
+    print(None)
 
 
-def test_successful_install_leaves_autostart_to_master_selection():
-    """A successful install must leave login startup to the master [S] selector."""
+def test_successful_install_leaves_autostart_to_master_selection(tmp_path, monkeypatch):
+    """Verify repository setup while leaving login startup to the master menu.
+
+    Parameters: tmp_path - isolated APT directory; monkeypatch - environment fixture.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch!r}")
+    sources = tmp_path / "sources.list.d"
+    keys = tmp_path / "trusted.gpg.d"
+    sources.mkdir()
+    keys.mkdir()
+    monkeypatch.setenv("LIS_ALBERT_APT_DIR", str(tmp_path))
     proc = run_bash(
         albert_script(
             "\n".join(
                 [
                     "detect_albert_obs_series() { printf 'xUbuntu_24.04\\n'; }",
-                    "test() { return 0; }",
+                    "curl() { printf 'mock repository key'; }",
+                    "gpg() { cat; }",
                     "apt() { return 0; }",
                     "install_albert",
                 ]
@@ -115,6 +133,9 @@ def test_successful_install_leaves_autostart_to_master_selection():
     assert proc.returncode == 0, proc.stderr
     assert ".config/autostart" not in proc.stdout
     assert "albert.desktop" not in proc.stdout
+    assert "xUbuntu_24.04" in (sources / "home:manuelschneid3r.list").read_text()
+    assert (keys / "home_manuelschneid3r.gpg").read_text() == "mock repository key"
+    print(None)
 
 
 def test_enables_applications_provider_without_clobbering_albert_config():
