@@ -1,5 +1,9 @@
 # Linux Installation Setup — Ubuntu GNOME package installer
 
+This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
+
+This repository supplies the tmux and Kitty package components that Mt_stack installs when a selected tool requires them. Mt_stack reuses an existing package and runs only the required component when it is missing.
+
 Linux Installation Setup is an Ubuntu GNOME package installer for workstation users who want
 selectable base utilities, desktop apps, and hardware support.
 
