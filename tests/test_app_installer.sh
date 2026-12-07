@@ -52,10 +52,17 @@ run_tests() {
   check "Etcher verifies the .deb sha256 before install" grep -q 'sha256sum "$tmpdir/balena-etcher.deb"' "$APP_INSTALLER"
   check "Etcher refuses install on checksum mismatch" grep -q 'refusing to install' "$APP_INSTALLER"
   check "Etcher pins the resolved release tag in the log" grep -q 'resolved to tag' "$APP_INSTALLER"
+  check "Chrome signing key fingerprint is pinned as a plain constant" grep -q 'GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT="EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"' "$APP_INSTALLER"
+  check "Chrome fingerprint pin is not env-overridable" bash -c "! grep -qE ':\\s*\"\\$\\{GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT' '$APP_INSTALLER'"
+  check "Chrome key fingerprint is read via gpg --show-keys" grep -q 'gpg --show-keys --with-colons' "$APP_INSTALLER"
+  check "Chrome keyring is installed atomically after verification" grep -q 'mv -f "$tmp_dearmored" "$keyring"' "$APP_INSTALLER"
+  check "Chrome refuses an untrusted signing key" grep -q 'refusing to trust the key' "$APP_INSTALLER"
 
   check "SmartGit archive installs a launchable desktop entry" smartgit_installer_round_trip
   check "Etcher install verifies SHA256SUMS and installs" etcher_install_case good
   check "Etcher refuses install on SHA256SUMS mismatch" etcher_install_case tampered
+  check "Chrome install trusts the pinned signing key" chrome_key_case good
+  check "Chrome refuses a signing key with a wrong fingerprint" chrome_key_case tampered
 
   echo ""
   echo "Results: $passed passed, $failed failed ($total total)"
@@ -171,6 +178,74 @@ JSON
     printf '%s\n' "${LOG_LINES[@]}" | grep -q 'sha256 mismatch'
     printf '%s\n' "${LOG_LINES[@]}" | grep -q 'refusing to install'
     [ "${#APT_CALLS[@]}" -eq 0 ] || { echo "apt ran despite checksum mismatch" >&2; exit 1; }
+  fi
+  rm -rf "$tmpdir"
+)
+
+# chrome_key_case - Drive install_google_chrome with mocked curl/gpg/apt against
+# an isolated LIS_APP_APT_DIR. Mode "good" makes gpg report the pinned
+# fingerprint (keyring + signed-by source must be written, apt must run); mode
+# "tampered" reports a wrong fingerprint and must fail closed: no keyring, no
+# source list, and no apt calls at all.
+# Parameters: $1 - mode: "good" or "tampered".
+# Returns: zero when the expected install/refusal behavior is observed.
+chrome_key_case() (
+  set -euo pipefail
+
+  local mode="$1"
+  local tmpdir mock_fpr keyring source_list
+  tmpdir="$(mktemp -d)"
+  export LIS_APP_APT_DIR="$tmpdir/apt"
+
+  APT_CALLS=()
+  LOG_LINES=()
+  apt() { APT_CALLS+=("$*"); return 0; }
+  apt_install() { :; }
+  msg() { :; }
+  log() { LOG_LINES+=("$1:$2"); }
+  need_cmd() { return 1; }
+  dpkg() { printf 'amd64\n'; }
+  curl() {
+    local out=""
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "-o" ]; then shift; out="$1"; fi
+      shift
+    done
+    if [ -n "$out" ]; then printf 'fake google signing key' >"$out"; fi
+    return 0
+  }
+  gpg() {
+    if [ "$1" = "--show-keys" ]; then
+      printf 'fpr:::::::::%s:\n' "$mock_fpr"
+    else
+      cat
+    fi
+  }
+
+  source "$APP_INSTALLER"
+  mock_fpr="$GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT"
+  if [ "$mode" = "tampered" ]; then
+    mock_fpr="0000000000000000000000000000000000000000"
+  fi
+  install_google_chrome
+
+  keyring="$LIS_APP_APT_DIR/keyrings/google-chrome.gpg"
+  source_list="$LIS_APP_APT_DIR/sources.list.d/google-chrome.list"
+  if [ "$mode" = "good" ]; then
+    [ -s "$keyring" ] || { echo "missing chrome keyring" >&2; exit 1; }
+    [ "$(cat "$keyring")" = "fake google signing key" ] || { echo "keyring was not dearmored from the verified key" >&2; exit 1; }
+    [ -f "$source_list" ] || { echo "missing chrome source list" >&2; exit 1; }
+    grep -q "signed-by=$keyring" "$source_list" || { echo "chrome source not signed-by scoped" >&2; exit 1; }
+    [ "${#APT_CALLS[@]}" -eq 2 ] || { echo "expected update+install, got: ${APT_CALLS[*]:-none}" >&2; exit 1; }
+    [ "${APT_CALLS[0]}" = "update -y" ] || { echo "apt update not first: ${APT_CALLS[0]}" >&2; exit 1; }
+    [ "${APT_CALLS[1]}" = "install -y google-chrome-stable" ] || { echo "unexpected apt call: ${APT_CALLS[1]}" >&2; exit 1; }
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'fingerprint verified'
+  else
+    [ ! -e "$keyring" ] || { echo "untrusted key was installed to the keyring" >&2; exit 1; }
+    [ ! -e "$source_list" ] || { echo "source written despite fingerprint mismatch" >&2; exit 1; }
+    [ "${#APT_CALLS[@]}" -eq 0 ] || { echo "apt ran despite fingerprint mismatch: ${APT_CALLS[*]:-none}" >&2; exit 1; }
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'fingerprint mismatch'
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'refusing to trust the key'
   fi
   rm -rf "$tmpdir"
 )

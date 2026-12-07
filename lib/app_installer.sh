@@ -2,7 +2,8 @@
 # app_installer.sh — Application installers (Chrome, Etcher, SmartGit, GH CLI)
 #
 # Components:
-#   - install_google_chrome(): Download and install Google Chrome stable from official repo.
+#   - install_google_chrome(): Download the fingerprint-pinned Google signing
+#     key, verify it, and install Chrome stable from the official repo.
 #   - install_balena_etcher(): Download, extract, and install Balena Etcher portable.
 #   - install_smartgit(): Download and install the pinned official SmartGit archive.
 #   - install_gh_cli(): Add GitHub CLI APT repo and install gh.
@@ -14,8 +15,33 @@ source "$_APP_INSTALLER_DIR/albert_installer.sh"
 source "$_APP_INSTALLER_DIR/snap_installer.sh"
 unset _APP_INSTALLER_DIR
 
-GH_CLI_APT_KEYRING="/etc/apt/keyrings/githubcli-archive-keyring.gpg"
-GH_CLI_APT_SOURCE="/etc/apt/sources.list.d/github-cli.list"
+# APT configuration root used by the Chrome and GitHub CLI installers below.
+# Overridable only so tests can run against an isolated directory tree; the
+# signing-key fingerprint pins are plain constants and never overridable.
+: "${LIS_APP_APT_DIR:=/etc/apt}"
+GH_CLI_APT_KEYRING="${LIS_APP_APT_DIR}/keyrings/githubcli-archive-keyring.gpg"
+GH_CLI_APT_SOURCE="${LIS_APP_APT_DIR}/sources.list.d/github-cli.list"
+
+GOOGLE_CHROME_SIGNING_KEY_URL="https://dl.google.com/linux/linux_signing_key.pub"
+# Pinned primary GPG fingerprint of the Google Linux package signing key
+# (https://dl.google.com/linux/linux_signing_key.pub, verified 2026-12-07).
+# Deliberately a plain constant, NOT an env override: the fingerprint pin must
+# fail closed and never be silently overridable to empty.
+GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT="EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"
+
+# gpg_key_file_fingerprint - Print the primary key fingerprint of a key file
+# (ASCII-armored or binary keyring), normalized to upper case. Prints an empty
+# line when the key cannot be read or parsed so callers fail closed.
+# Parameters: $1 - path to the downloaded key file.
+# Returns: zero with the fingerprint (possibly empty) on stdout.
+gpg_key_file_fingerprint() {
+  printf 'parameters=%s\n' "${1:-}" >&2
+  local fpr=""
+  if [ -n "${1:-}" ] && [ -r "$1" ]; then
+    fpr="$(gpg --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }' || true)"
+  fi
+  printf '%s\n' "${fpr^^}"
+}
 
 # SmartGit is distributed as an official Linux archive rather than an Ubuntu
 # repository. Keep the release URL and SHA-256 together so clean installs are
@@ -171,25 +197,57 @@ gh_cli_apt_source_has_readable_keyring() {
   [ -n "$signed_by" ] && [ -s "$signed_by" ]
 }
 
+# install_google_chrome - Add the official Google Chrome APT repository and
+# install google-chrome-stable. The signing key is downloaded, verified against
+# the pinned GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT (fail closed on mismatch),
+# and only then dearmored into the keyring and scoped via signed-by.
+# Parameters: none. LIS_APP_APT_DIR can override the APT configuration root.
+# Returns: zero with the result reported in the installer log.
 install_google_chrome() {
   if need_cmd google-chrome; then
     msg "Google Chrome already installed, skipping"
     return 0
   fi
   msg "Installing Google Chrome (stable)"
-  install -m 0755 -d /etc/apt/keyrings
-  if ! curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg; then
-    log "error" "Failed to download Google signing key; skipping Chrome installation."
+  local apt_dir="$LIS_APP_APT_DIR"
+  local keyring="$apt_dir/keyrings/google-chrome.gpg"
+  local source_list="$apt_dir/sources.list.d/google-chrome.list"
+  local tmp_key tmp_dearmored fpr
+  tmp_key="$(mktemp)"
+  tmp_dearmored="$(mktemp)"
+  if ! install -m 0755 -d "$apt_dir/keyrings" "$apt_dir/sources.list.d"; then
+    log "error" "Could not create APT keyring/source directories under $apt_dir; skipping Chrome installation."
+    rm -f -- "$tmp_key" "$tmp_dearmored"
     return 0
   fi
-  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
+  if ! curl -fsSL "$GOOGLE_CHROME_SIGNING_KEY_URL" -o "$tmp_key"; then
+    log "error" "Failed to download Google signing key; skipping Chrome installation."
+    rm -f -- "$tmp_key" "$tmp_dearmored"
+    return 0
+  fi
+  fpr="$(gpg_key_file_fingerprint "$tmp_key")"
+  if [ -z "$fpr" ] || [ "$fpr" != "$GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT" ]; then
+    log "error" "Google signing key fingerprint mismatch: expected ${GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT}, got '${fpr:-<unreadable>}'; refusing to trust the key. Skipping Chrome installation."
+    rm -f -- "$tmp_key" "$tmp_dearmored"
+    return 0
+  fi
+  log "info" "Google signing key fingerprint verified (${fpr})"
+  if ! gpg --dearmor <"$tmp_key" >"$tmp_dearmored"; then
+    log "error" "Failed to dearmor the verified Google signing key; skipping Chrome installation."
+    rm -f -- "$tmp_key" "$tmp_dearmored"
+    return 0
+  fi
+  chmod 0644 "$tmp_dearmored"
+  mv -f "$tmp_dearmored" "$keyring"
+  rm -f -- "$tmp_key"
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=$keyring] https://dl.google.com/linux/chrome/deb/ stable main" > "$source_list"
   if ! apt update -y; then
     log "error" "apt update failed while adding Google Chrome repository."
     return 0
   fi
   if ! apt install -y google-chrome-stable; then
     log "error" "Failed to install google-chrome-stable package."
-    rm -f /etc/apt/sources.list.d/google-chrome.list
+    rm -f "$source_list"
     return 0
   fi
 }
