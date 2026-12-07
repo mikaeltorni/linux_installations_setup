@@ -52,6 +52,9 @@ run_tests() {
   check "Etcher verifies the .deb sha256 before install" grep -q 'sha256sum "$tmpdir/balena-etcher.deb"' "$APP_INSTALLER"
   check "Etcher refuses install on checksum mismatch" grep -q 'refusing to install' "$APP_INSTALLER"
   check "Etcher pins the resolved release tag in the log" grep -q 'resolved to tag' "$APP_INSTALLER"
+  check "Etcher no longer uses a fixed /tmp install dir" bash -c "! grep -qE '\"/tmp/balena-etcher-install\"' '$APP_INSTALLER'"
+  check "Etcher works in a mktemp -d directory" grep -qF 'tmpdir="$(mktemp -d)"' "$APP_INSTALLER"
+  check "Etcher registers an EXIT cleanup trap" bash -c "grep -qE 'trap .*rm -rf -- .*tmpdir.* EXIT' '$APP_INSTALLER'"
   check "Chrome signing key fingerprint is pinned as a plain constant" grep -q 'GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT="EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"' "$APP_INSTALLER"
   check "Chrome fingerprint pin is not env-overridable" bash -c "! grep -qE ':\\s*\"\\$\\{GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT' '$APP_INSTALLER'"
   check "Chrome key fingerprint is read via gpg --show-keys" grep -q 'gpg --show-keys --with-colons' "$APP_INSTALLER"
@@ -185,6 +188,8 @@ JSON
     printf '%s\n' "${LOG_LINES[@]}" | grep -q 'refusing to install'
     [ "${#APT_CALLS[@]}" -eq 0 ] || { echo "apt ran despite checksum mismatch" >&2; exit 1; }
   fi
+  # The old fixed /tmp/balena-etcher-install path must never be (re)created.
+  [ ! -e /tmp/balena-etcher-install ] || { echo "fixed /tmp etcher dir was used" >&2; exit 1; }
   rm -rf "$tmpdir"
 )
 

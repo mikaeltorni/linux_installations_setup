@@ -263,7 +263,9 @@ install_google_chrome() {
 # .deb together with the release's SHA256SUMS.Linux.x64.txt, verify the .deb
 # sha256 against that checksum file, and only then 'apt install' it. Fails
 # closed: on any mismatch or missing checksum entry the package is never
-# installed. The resolved release tag is pinned in the installer log.
+# installed. All downloads go to a per-run mktemp -d directory (no fixed /tmp
+# path) that is removed by an EXIT trap. The resolved release tag is pinned in
+# the installer log.
 # Parameters: none. ETCHER_VERSION selects the release ('latest' or a version).
 # Returns: zero with the result reported in the installer log.
 install_balena_etcher() {
@@ -275,15 +277,23 @@ install_balena_etcher() {
   fi
   msg "Installing Balena Etcher (${ETCHER_VERSION})"
   apt_install curl jq
-  local tmpdir="/tmp/balena-etcher-install"
-  local release_api release_json tag deb_name deb_url sums_url
+  local tmpdir release_api release_json tag deb_name deb_url sums_url
+  if ! tmpdir="$(mktemp -d)"; then
+    log "error" "Could not create a temporary directory for the Etcher install."
+    printf '0\n' >&2
+    return 0
+  fi
+  # Safety net: remove the per-run directory even on an unexpected exit. The
+  # previous fixed /tmp/balena-etcher-install path was a predictable name that
+  # could be raced with a symlink before rm -rf/mkdir; mktemp -d removes that
+  # window. The explicit rm -rf "$tmpdir" calls below still clean up on every
+  # normal return path.
+  trap '[ -n "${tmpdir:-}" ] && rm -rf -- "$tmpdir"' EXIT
   if [[ "$ETCHER_VERSION" == "latest" ]]; then
     release_api="https://api.github.com/repos/balena-io/etcher/releases/latest"
   else
     release_api="https://api.github.com/repos/balena-io/etcher/releases/tags/v${ETCHER_VERSION#v}"
   fi
-  rm -rf "$tmpdir"
-  mkdir -p "$tmpdir"
   if ! release_json="$(curl -fsSL "$release_api")"; then
     log "error" "Failed to query Etcher release API"
     rm -rf "$tmpdir"
