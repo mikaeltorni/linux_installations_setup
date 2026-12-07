@@ -57,12 +57,18 @@ run_tests() {
   check "Chrome key fingerprint is read via gpg --show-keys" grep -q 'gpg --show-keys --with-colons' "$APP_INSTALLER"
   check "Chrome keyring is installed atomically after verification" grep -q 'mv -f "$tmp_dearmored" "$keyring"' "$APP_INSTALLER"
   check "Chrome refuses an untrusted signing key" grep -q 'refusing to trust the key' "$APP_INSTALLER"
+  check "gh keyring fingerprint is pinned as a plain constant" grep -q 'GH_CLI_ARCHIVE_KEY_FINGERPRINT="2C6106201985B60E6C7AC87323F3D4EA75716059"' "$APP_INSTALLER"
+  check "gh fingerprint pin is not env-overridable" bash -c "! grep -qE ':\\s*\"\\$\\{GH_CLI_ARCHIVE_KEY_FINGERPRINT' '$APP_INSTALLER'"
+  check "gh keyring fingerprint is verified before install" grep -q 'gpg_key_file_fingerprint "$tmp_keyring"' "$APP_INSTALLER"
+  check "gh refuses an untrusted keyring and falls back" grep -q 'refusing to trust the key. Falling back to the Ubuntu gh package.' "$APP_INSTALLER"
 
   check "SmartGit archive installs a launchable desktop entry" smartgit_installer_round_trip
   check "Etcher install verifies SHA256SUMS and installs" etcher_install_case good
   check "Etcher refuses install on SHA256SUMS mismatch" etcher_install_case tampered
   check "Chrome install trusts the pinned signing key" chrome_key_case good
   check "Chrome refuses a signing key with a wrong fingerprint" chrome_key_case tampered
+  check "gh install trusts the pinned keyring" gh_key_case good
+  check "gh refuses a keyring with a wrong fingerprint" gh_key_case tampered
 
   echo ""
   echo "Results: $passed passed, $failed failed ($total total)"
@@ -244,6 +250,77 @@ chrome_key_case() (
     [ ! -e "$keyring" ] || { echo "untrusted key was installed to the keyring" >&2; exit 1; }
     [ ! -e "$source_list" ] || { echo "source written despite fingerprint mismatch" >&2; exit 1; }
     [ "${#APT_CALLS[@]}" -eq 0 ] || { echo "apt ran despite fingerprint mismatch: ${APT_CALLS[*]:-none}" >&2; exit 1; }
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'fingerprint mismatch'
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'refusing to trust the key'
+  fi
+  rm -rf "$tmpdir"
+)
+
+# gh_key_case - Drive install_gh_cli with mocked curl/gpg/apt against an
+# isolated LIS_APP_APT_DIR. Mode "good" makes gpg report the pinned
+# fingerprint (keyring + signed-by source must be written, apt update and
+# install must run); mode "tampered" reports a wrong fingerprint and must fail
+# closed: no keyring, no source list, no apt update - only the Ubuntu gh
+# fallback install runs.
+# Parameters: $1 - mode: "good" or "tampered".
+# Returns: zero when the expected install/refusal behavior is observed.
+gh_key_case() (
+  set -euo pipefail
+
+  local mode="$1"
+  local tmpdir mock_fpr keyring source_list
+  tmpdir="$(mktemp -d)"
+  export LIS_APP_APT_DIR="$tmpdir/apt"
+
+  APT_CALLS=()
+  LOG_LINES=()
+  apt() { APT_CALLS+=("$*"); return 0; }
+  apt_install() { :; }
+  msg() { :; }
+  log() { LOG_LINES+=("$1:$2"); }
+  need_cmd() { return 1; }
+  dpkg() { printf 'amd64\n'; }
+  curl() {
+    local out=""
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "-o" ]; then shift; out="$1"; fi
+      shift
+    done
+    if [ -n "$out" ]; then printf 'fake gh keyring' >"$out"; fi
+    return 0
+  }
+  gpg() {
+    if [ "$1" = "--show-keys" ]; then
+      printf 'fpr:::::::::%s:\n' "$mock_fpr"
+    else
+      cat
+    fi
+  }
+
+  source "$APP_INSTALLER"
+  mock_fpr="$GH_CLI_ARCHIVE_KEY_FINGERPRINT"
+  if [ "$mode" = "tampered" ]; then
+    mock_fpr="0000000000000000000000000000000000000000"
+  fi
+  install_gh_cli
+
+  keyring="$LIS_APP_APT_DIR/keyrings/githubcli-archive-keyring.gpg"
+  source_list="$LIS_APP_APT_DIR/sources.list.d/github-cli.list"
+  if [ "$mode" = "good" ]; then
+    [ -s "$keyring" ] || { echo "missing gh keyring" >&2; exit 1; }
+    [ "$(cat "$keyring")" = "fake gh keyring" ] || { echo "keyring content mismatch" >&2; exit 1; }
+    [ -f "$source_list" ] || { echo "missing gh source list" >&2; exit 1; }
+    grep -q "signed-by=$keyring" "$source_list" || { echo "gh source not signed-by scoped" >&2; exit 1; }
+    [ "${#APT_CALLS[@]}" -eq 2 ] || { echo "expected update+install, got: ${APT_CALLS[*]:-none}" >&2; exit 1; }
+    [ "${APT_CALLS[0]}" = "update -y" ] || { echo "apt update not first: ${APT_CALLS[0]}" >&2; exit 1; }
+    [ "${APT_CALLS[1]}" = "install -y gh" ] || { echo "unexpected apt call: ${APT_CALLS[1]}" >&2; exit 1; }
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'fingerprint verified'
+  else
+    [ ! -e "$keyring" ] || { echo "untrusted key was installed to the keyring" >&2; exit 1; }
+    [ ! -e "$keyring.tmp" ] || { echo "tmp keyring left behind" >&2; exit 1; }
+    [ ! -e "$source_list" ] || { echo "source written despite fingerprint mismatch" >&2; exit 1; }
+    [ "${#APT_CALLS[@]}" -eq 1 ] || { echo "expected only the Ubuntu fallback install, got: ${APT_CALLS[*]:-none}" >&2; exit 1; }
+    [ "${APT_CALLS[0]}" = "install -y gh" ] || { echo "unexpected apt call: ${APT_CALLS[0]}" >&2; exit 1; }
     printf '%s\n' "${LOG_LINES[@]}" | grep -q 'fingerprint mismatch'
     printf '%s\n' "${LOG_LINES[@]}" | grep -q 'refusing to trust the key'
   fi

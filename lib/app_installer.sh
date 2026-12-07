@@ -6,7 +6,8 @@
 #     key, verify it, and install Chrome stable from the official repo.
 #   - install_balena_etcher(): Download, extract, and install Balena Etcher portable.
 #   - install_smartgit(): Download and install the pinned official SmartGit archive.
-#   - install_gh_cli(): Add GitHub CLI APT repo and install gh.
+#   - install_gh_cli(): Add the fingerprint-pinned GitHub CLI APT repo and
+#     install gh.
 #   - lib/albert_installer.sh: Albert repository detection and installation.
 #   - lib/snap_installer.sh: Snap application installation.
 
@@ -21,6 +22,12 @@ unset _APP_INSTALLER_DIR
 : "${LIS_APP_APT_DIR:=/etc/apt}"
 GH_CLI_APT_KEYRING="${LIS_APP_APT_DIR}/keyrings/githubcli-archive-keyring.gpg"
 GH_CLI_APT_SOURCE="${LIS_APP_APT_DIR}/sources.list.d/github-cli.list"
+GH_CLI_ARCHIVE_KEYRING_URL="https://cli.github.com/packages/githubcli-archive-keyring.gpg"
+# Pinned primary GPG fingerprint of the GitHub CLI archive keyring
+# (https://cli.github.com/packages/githubcli-archive-keyring.gpg, verified
+# 2026-12-07). Deliberately a plain constant, NOT an env override: the
+# fingerprint pin must fail closed and never be silently overridable to empty.
+GH_CLI_ARCHIVE_KEY_FINGERPRINT="2C6106201985B60E6C7AC87323F3D4EA75716059"
 
 GOOGLE_CHROME_SIGNING_KEY_URL="https://dl.google.com/linux/linux_signing_key.pub"
 # Pinned primary GPG fingerprint of the Google Linux package signing key
@@ -343,6 +350,14 @@ install_balena_etcher() {
   return 0
 }
 
+# install_gh_cli - Add the GitHub CLI APT repository and install gh. The
+# archive keyring is downloaded, verified against the pinned
+# GH_CLI_ARCHIVE_KEY_FINGERPRINT, and only then installed atomically into the
+# keyring and scoped via signed-by. A download failure, unreadable key, or
+# fingerprint mismatch fails closed: the GitHub CLI repo is never configured
+# from an untrusted key and gh falls back to the Ubuntu package.
+# Parameters: none. LIS_APP_APT_DIR can override the APT configuration root.
+# Returns: zero with the result reported in the installer log.
 install_gh_cli() {
   if need_cmd gh && gh_cli_apt_source_has_readable_keyring; then
     msg "GitHub CLI already installed, skipping"
@@ -353,19 +368,32 @@ install_gh_cli() {
   fi
   msg "Installing GitHub CLI (gh)"
   apt_install curl apt-transport-https gnupg
+  local apt_dir="$LIS_APP_APT_DIR"
   local keyring="$GH_CLI_APT_KEYRING"
   local tmp_keyring="${keyring}.tmp"
   local source_list="$GH_CLI_APT_SOURCE"
-  install -m 0755 -d /etc/apt/keyrings /etc/apt/sources.list.d
+  local fpr=""
+  install -m 0755 -d "$apt_dir/keyrings" "$apt_dir/sources.list.d"
   log "info" "Downloading GitHub CLI apt keyring to ${keyring}"
-  curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$tmp_keyring"
-  chmod 0644 "$tmp_keyring"
-  mv "$tmp_keyring" "$keyring"
-  echo "deb [arch=$(dpkg --print-architecture) signed-by=${keyring}] https://cli.github.com/packages stable main" > "$source_list"
-  if ! apt update -y; then
-    log "error" "apt update failed after adding GitHub CLI repo; removing that source and falling back to Ubuntu gh package."
-    rm -f "$source_list" "$keyring" "$tmp_keyring"
-    apt update -y || log "warn" "apt update still failed after removing GitHub CLI repo; attempting gh install from existing package indexes."
+  if curl -fsSL "$GH_CLI_ARCHIVE_KEYRING_URL" -o "$tmp_keyring"; then
+    fpr="$(gpg_key_file_fingerprint "$tmp_keyring")"
+    if [ -z "$fpr" ] || [ "$fpr" != "$GH_CLI_ARCHIVE_KEY_FINGERPRINT" ]; then
+      log "error" "GitHub CLI keyring fingerprint mismatch: expected ${GH_CLI_ARCHIVE_KEY_FINGERPRINT}, got '${fpr:-<unreadable>}'; refusing to trust the key. Falling back to the Ubuntu gh package."
+      rm -f -- "$tmp_keyring"
+    else
+      log "info" "GitHub CLI keyring fingerprint verified (${fpr})"
+      chmod 0644 "$tmp_keyring"
+      mv "$tmp_keyring" "$keyring"
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=${keyring}] https://cli.github.com/packages stable main" > "$source_list"
+      if ! apt update -y; then
+        log "error" "apt update failed after adding GitHub CLI repo; removing that source and falling back to Ubuntu gh package."
+        rm -f "$source_list" "$keyring" "$tmp_keyring"
+        apt update -y || log "warn" "apt update still failed after removing GitHub CLI repo; attempting gh install from existing package indexes."
+      fi
+    fi
+  else
+    log "error" "Failed to download GitHub CLI apt keyring from $GH_CLI_ARCHIVE_KEYRING_URL; falling back to the Ubuntu gh package."
+    rm -f -- "$tmp_keyring"
   fi
   apt install -y gh
 }
