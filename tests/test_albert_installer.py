@@ -73,6 +73,34 @@ def test_unsupported_release_skips_install():
     assert "Could not detect Ubuntu codename" in proc.stderr
 
 
+def _curl_mock(body: str) -> str:
+    """Build a curl mock that honors -o and otherwise prints the key body."""
+    return "\n".join(
+        [
+            "curl() {",
+            "  while [ $# -gt 0 ]; do",
+            "    if [ \"$1\" = \"-o\" ]; then shift; printf '%s' \"$KEY_BODY\" >\"$1\"; else shift; fi",
+            "  done",
+            "}",
+        ]
+    ).replace("$KEY_BODY", body)
+
+
+def _gpg_mock(fingerprint_expr: str) -> str:
+    """Build a gpg mock: --show-keys prints the given fingerprint line, else cat."""
+    return "\n".join(
+        [
+            "gpg() {",
+            "  if [ \"$1\" = \"--show-keys\" ]; then",
+            f"    printf 'fpr:::::::::%s:\\n' {fingerprint_expr}",
+            "  else",
+            "    cat",
+            "  fi",
+            "}",
+        ]
+    )
+
+
 def test_failed_install_removes_repository_files(tmp_path, monkeypatch):
     """A failed package install should remove the newly configured repository.
 
@@ -81,6 +109,7 @@ def test_failed_install_removes_repository_files(tmp_path, monkeypatch):
     """
     print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch!r}")
     (tmp_path / "sources.list.d").mkdir()
+    (tmp_path / "keyrings").mkdir()
     (tmp_path / "trusted.gpg.d").mkdir()
     monkeypatch.setenv("LIS_ALBERT_APT_DIR", str(tmp_path))
     proc = run_bash(
@@ -88,8 +117,8 @@ def test_failed_install_removes_repository_files(tmp_path, monkeypatch):
             "\n".join(
                 [
                     "detect_albert_obs_series() { printf 'xUbuntu_24.04\\n'; }",
-                    "curl() { printf 'key'; }",
-                    "gpg() { cat >/dev/null; }",
+                    _curl_mock("key"),
+                    _gpg_mock('"$ALBERT_OBS_KEY_FINGERPRINT"'),
                     "apt() { [ \"$1\" = update ]; }",
                     "install_albert",
                 ]
@@ -100,29 +129,32 @@ def test_failed_install_removes_repository_files(tmp_path, monkeypatch):
     assert proc.returncode == 0, proc.stderr
     assert "Failed to install albert" in proc.stderr
     assert not list((tmp_path / "sources.list.d").iterdir())
+    assert not list((tmp_path / "keyrings").iterdir())
     assert not list((tmp_path / "trusted.gpg.d").iterdir())
     print(None)
 
 
 def test_successful_install_leaves_autostart_to_master_selection(tmp_path, monkeypatch):
-    """Verify repository setup while leaving login startup to the master menu.
+    """Verify pinned-key repository setup while leaving login startup to the master menu.
 
     Parameters: tmp_path - isolated APT directory; monkeypatch - environment fixture.
     Returns: None.
     """
     print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch!r}")
     sources = tmp_path / "sources.list.d"
-    keys = tmp_path / "trusted.gpg.d"
+    keys = tmp_path / "keyrings"
+    legacy = tmp_path / "trusted.gpg.d"
     sources.mkdir()
     keys.mkdir()
+    legacy.mkdir()
     monkeypatch.setenv("LIS_ALBERT_APT_DIR", str(tmp_path))
     proc = run_bash(
         albert_script(
             "\n".join(
                 [
                     "detect_albert_obs_series() { printf 'xUbuntu_24.04\\n'; }",
-                    "curl() { printf 'mock repository key'; }",
-                    "gpg() { cat; }",
+                    _curl_mock("mock repository key"),
+                    _gpg_mock('"$ALBERT_OBS_KEY_FINGERPRINT"'),
                     "apt() { return 0; }",
                     "install_albert",
                 ]
@@ -133,8 +165,53 @@ def test_successful_install_leaves_autostart_to_master_selection(tmp_path, monke
     assert proc.returncode == 0, proc.stderr
     assert ".config/autostart" not in proc.stdout
     assert "albert.desktop" not in proc.stdout
-    assert "xUbuntu_24.04" in (sources / "home:manuelschneid3r.list").read_text()
+    source_text = (sources / "home:manuelschneid3r.list").read_text()
+    assert "xUbuntu_24.04" in source_text
+    assert f"signed-by={keys / 'home_manuelschneid3r.gpg'}" in source_text
+    assert "https://download.opensuse.org/repositories/home:/manuelschneid3r/xUbuntu_24.04/" in source_text
     assert (keys / "home_manuelschneid3r.gpg").read_text() == "mock repository key"
+    # The legacy trusted.gpg.d path must never receive the key.
+    assert not list(legacy.iterdir())
+    assert "fingerprint verified" in proc.stderr
+    print(None)
+
+
+def test_fingerprint_mismatch_fails_closed(tmp_path, monkeypatch):
+    """A Release.key whose fingerprint differs from the pin must not be trusted.
+
+    Parameters: tmp_path - isolated APT directory; monkeypatch - environment fixture.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch!r}")
+    sources = tmp_path / "sources.list.d"
+    keys = tmp_path / "keyrings"
+    sources.mkdir()
+    keys.mkdir()
+    monkeypatch.setenv("LIS_ALBERT_APT_DIR", str(tmp_path))
+    proc = run_bash(
+        albert_script(
+            "\n".join(
+                [
+                    "detect_albert_obs_series() { printf 'xUbuntu_24.04\\n'; }",
+                    _curl_mock("attacker key"),
+                    _gpg_mock('"0000000000000000000000000000000000000000"'),
+                    "APT_CALLS=()",
+                    "apt() { APT_CALLS+=(\"$1\"); return 0; }",
+                    "install_albert",
+                    "printf 'apt-calls:%s\\n' \"${APT_CALLS[*]:-none}\"",
+                ]
+            )
+        )
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert "fingerprint mismatch" in proc.stderr
+    assert "refusing to trust the key" in proc.stderr
+    # Fail closed: no source list, no keyring, and apt install was never run.
+    assert not list(sources.iterdir())
+    assert not list(keys.iterdir())
+    assert "apt-calls:update" not in proc.stdout
+    assert "apt-calls:none" in proc.stdout
     print(None)
 
 
