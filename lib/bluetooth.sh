@@ -12,6 +12,16 @@ BLUETOOTH_GRUB_CONFIG="${BLUETOOTH_GRUB_CONFIG:-/etc/default/grub}"
 BLUETOOTH_GRUB_CFG="${BLUETOOTH_GRUB_CFG:-/boot/grub/grub.cfg}"
 BLUETOOTH_GRUB_ENV="${BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
 
+# Root-gate helpers: prefer the shared installer helpers; fall back to local
+# definitions so standalone sourcing still defers root-only GRUB writes via
+# note_sudo_required instead of failing noisily.
+if ! declare -F is_root >/dev/null 2>&1; then
+  is_root() { [ "$(id -u)" -eq 0 ]; }
+fi
+if ! declare -F note_sudo_required >/dev/null 2>&1; then
+  note_sudo_required() { printf 'SKIP (requires sudo): %s\n' "$1"; }
+fi
+
 # find_bluetooth_kernel_menu_id — resolve the exact GRUB menu ID for the
 # configured kernel from grub.cfg. Selecting the ID is stable across localized
 # menu labels and avoids relying on a display title at boot time.
@@ -88,8 +98,19 @@ bluetooth_kernel_boot_configured() {
 # configure_bluetooth_kernel_boot — back up GRUB defaults and select the
 # requested kernel for the next boot. This function deliberately does not call
 # reboot; the shared safe-system-action wrapper remains the only reboot path.
+# Writing /etc/default/grub backups and grubenv needs root; when not root the
+# step is deferred via note_sudo_required.
+# Parameters: none.
+# Returns: zero on success or privilege deferral, non-zero on failure.
 configure_bluetooth_kernel_boot() {
+  printf 'parameters=none\n' >&2
   local menu_id grub_env="${BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
+
+  if ! is_root; then
+    note_sudo_required "configure Bluetooth kernel boot fix (back up ${BLUETOOTH_GRUB_CONFIG}, grub-reboot)"
+    printf '0\n' >&2
+    return 0
+  fi
 
   need_cmd grub-reboot || {
     log error "Bluetooth kernel fix: grub-reboot is unavailable"
