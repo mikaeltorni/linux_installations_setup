@@ -322,6 +322,23 @@ run_tests() {
       "$PROJECT_DIR/lib" --include='*.sh'
   }
 
+  root_gate_records_non_root_deferral() {
+    # lis_require_root must defer (not run) when not root and record the step
+    # via note_sudo_required so the final SUDO_REQUIRED_STEPS report lists it.
+    ( load_env
+      SUDO_NOTES=()
+      note_sudo_required() { SUDO_NOTES+=("$1"); }
+      if [ "$(id -u)" -eq 0 ]; then
+        lis_require_root "remove test app" || exit 1
+        [ "${#SUDO_NOTES[@]}" -eq 0 ] || exit 1
+      else
+        if lis_require_root "remove test app"; then exit 1; fi
+        [ "${#SUDO_NOTES[@]}" -eq 1 ] || exit 1
+        [ "${SUDO_NOTES[0]}" = "remove test app" ] || exit 1
+      fi
+    )
+  }
+
   check "every component has an explicit default state" every_component_default_state_is_explicit
   check "every component maps to a defined function" every_component_function_defined
   check "package groups reproduce APT_BASE_PACKAGES" groups_cover_base_packages
@@ -340,6 +357,10 @@ run_tests() {
   check "startup rows advertise Spotify/Discord monitor defaults" startup_monitor_defaults_pin_media_apps_to_monitor_one
   check "component menu sections are contiguous" component_sections_are_contiguous
   check "application installers do not bypass [S] startup selection" application_installers_do_not_bypass_startup_selection
+  check "root gate records non-root deferral via note_sudo_required" root_gate_records_non_root_deferral
+  check "uninstall root gate uses note_sudo_required" grep -q 'note_sudo_required "$1"' "$PROJECT_DIR/lib/lifecycle.sh"
+  check "sysctl write is root-gated with deferral" grep -q 'note_sudo_required.*INOTIFY_SYSCTL_FILE' "$PROJECT_DIR/lib/inotify_limits.sh"
+  check "GRUB fix is root-gated with deferral" grep -q 'note_sudo_required.*grub-reboot' "$PROJECT_DIR/lib/bluetooth.sh"
 
   echo
   echo "Components tests: $passed passed, $failed failed, $total total"

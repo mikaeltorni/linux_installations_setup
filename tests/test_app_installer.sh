@@ -48,8 +48,14 @@ run_tests() {
   check "gh keyring is installed atomically" grep -q 'mv "$tmp_keyring" "$keyring"' "$APP_INSTALLER"
   check "gh apt update failure is logged" grep -q 'apt update failed after adding GitHub CLI repo' "$APP_INSTALLER"
   check "gh detection validates apt source keyring" grep -q 'detect_gh_cli().*gh_cli_apt_source_has_readable_keyring' "$LIFECYCLE"
+  check "Etcher downloads the release SHA256SUMS asset" grep -q 'SHA256SUMS\.Linux\.x64\.txt' "$APP_INSTALLER"
+  check "Etcher verifies the .deb sha256 before install" grep -q 'sha256sum "$tmpdir/balena-etcher.deb"' "$APP_INSTALLER"
+  check "Etcher refuses install on checksum mismatch" grep -q 'refusing to install' "$APP_INSTALLER"
+  check "Etcher pins the resolved release tag in the log" grep -q 'resolved to tag' "$APP_INSTALLER"
 
   check "SmartGit archive installs a launchable desktop entry" smartgit_installer_round_trip
+  check "Etcher install verifies SHA256SUMS and installs" etcher_install_case good
+  check "Etcher refuses install on SHA256SUMS mismatch" etcher_install_case tampered
 
   echo ""
   echo "Results: $passed passed, $failed failed ($total total)"
@@ -93,6 +99,79 @@ smartgit_installer_round_trip() (
   # idempotent without downloading or overwriting the managed files.
   install_smartgit || return 1
   detect_smartgit || return 1
+  rm -rf "$tmpdir"
+)
+
+# etcher_install_case - Drive install_balena_etcher against fixture release
+# assets served by a mocked curl. Mode "good" serves a matching SHA256SUMS
+# entry (install must proceed); mode "tampered" serves a wrong checksum
+# (install must be refused). Uses the real jq.
+# Parameters: $1 - mode: "good" or "tampered".
+# Returns: zero when the expected install/refusal behavior is observed.
+etcher_install_case() (
+  set -euo pipefail
+
+  local mode="$1"
+  local tmpdir deb_file sums_file json_file deb_sha served_sha
+  tmpdir="$(mktemp -d)"
+  deb_file="$tmpdir/balena-etcher_2.1.9_amd64.deb"
+  printf 'fake etcher deb payload' > "$deb_file"
+  deb_sha="$(sha256sum "$deb_file" | cut -d' ' -f1)"
+  served_sha="$deb_sha"
+  if [ "$mode" = "tampered" ]; then
+    served_sha="0000000000000000000000000000000000000000000000000000000000000000"
+  fi
+  sums_file="$tmpdir/SHA256SUMS.Linux.x64.txt"
+  printf '%s  balena-etcher_2.1.9_amd64.deb\n' "$served_sha" > "$sums_file"
+  json_file="$tmpdir/release.json"
+  cat > "$json_file" <<'JSON'
+{
+  "tag_name": "v2.1.9",
+  "assets": [
+    {"name": "balena-etcher_2.1.9_amd64.deb", "browser_download_url": "https://downloads.example/balena-etcher_2.1.9_amd64.deb"},
+    {"name": "SHA256SUMS.Linux.x64.txt", "browser_download_url": "https://downloads.example/SHA256SUMS.Linux.x64.txt"}
+  ]
+}
+JSON
+
+  APT_CALLS=()
+  LOG_LINES=()
+  apt() { APT_CALLS+=("$*"); return 0; }
+  apt_install() { :; }
+  msg() { :; }
+  log() { LOG_LINES+=("$1:$2"); }
+  need_cmd() { return 1; }
+  curl() {
+    local out="" url="" i
+    local args=("$@")
+    for ((i = 0; i < ${#args[@]}; i++)); do
+      case "${args[$i]}" in
+        -o) out="${args[$((i + 1))]}"; i=$((i + 1)) ;;
+        -*) ;;
+        *) url="${args[$i]}" ;;
+      esac
+    done
+    case "$url" in
+      *api.github.com*) cat "$json_file" ;;
+      *SHA256SUMS*) if [ -n "$out" ]; then cp "$sums_file" "$out"; else cat "$sums_file"; fi ;;
+      *) if [ -n "$out" ]; then cp "$deb_file" "$out"; else cat "$deb_file"; fi ;;
+    esac
+  }
+
+  ETCHER_VERSION="latest"
+  source "$APP_INSTALLER"
+  install_balena_etcher
+
+  printf '%s\n' "${LOG_LINES[@]}" | grep -q 'resolved to tag v2.1.9'
+  if [ "$mode" = "good" ]; then
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'sha256 verified'
+    [ "${#APT_CALLS[@]}" -eq 1 ] || { echo "expected one apt call, got ${#APT_CALLS[@]}" >&2; exit 1; }
+    [[ "${APT_CALLS[0]}" == *"balena-etcher.deb" ]] || { echo "apt call missing deb: ${APT_CALLS[0]}" >&2; exit 1; }
+  else
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'sha256 mismatch'
+    printf '%s\n' "${LOG_LINES[@]}" | grep -q 'refusing to install'
+    [ "${#APT_CALLS[@]}" -eq 0 ] || { echo "apt ran despite checksum mismatch" >&2; exit 1; }
+  fi
   rm -rf "$tmpdir"
 )
 

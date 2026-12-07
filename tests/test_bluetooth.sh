@@ -21,6 +21,10 @@ need_cmd() { command -v "$1" >/dev/null 2>&1; }
 
 source "$PROJECT_DIR/lib/bluetooth.sh"
 
+# The component preflight guarantees root in real runs; simulate that here so
+# the GRUB fixture writes proceed (the sandbox test user is not root).
+is_root() { return 0; }
+
 printf '%s\n' 'GRUB_DEFAULT=0' > "$BLUETOOTH_GRUB_CONFIG"
 printf '%s\n' \
   "menuentry 'Ubuntu, with Linux 6.17.0-40-generic' --class ubuntu \$menuentry_id_option 'gnulinux-6.17.0-40-generic-advanced-test' {" \
@@ -75,9 +79,24 @@ run_tests() {
     bluetooth_kernel_boot_configured
   }
 
+  defers_grub_fix_when_not_root() {
+    (
+      is_root() { return 1; }
+      SUDO_NOTES=()
+      note_sudo_required() { SUDO_NOTES+=("$1"); }
+      before="$(cat "$BLUETOOTH_GRUB_ENV" 2>/dev/null || true)"
+      configure_bluetooth_kernel_boot
+      after="$(cat "$BLUETOOTH_GRUB_ENV" 2>/dev/null || true)"
+      [ "$before" = "$after" ] || exit 1
+      [ "${#SUDO_NOTES[@]}" -eq 1 ] || exit 1
+      case "${SUDO_NOTES[0]}" in *"grub-reboot"*) ;; *) exit 1 ;; esac
+    )
+  }
+
   check "finds the exact installed kernel menu ID" finds_exact_kernel_menu_id
   check "backs up the GRUB defaults once and preserves its contents" backs_up_grub_config_once
   check "selects the next GRUB boot without rebooting" selects_next_boot_without_rebooting
+  check "defers the GRUB fix with note_sudo_required when not root" defers_grub_fix_when_not_root
 
   echo
   echo "Bluetooth tests: $passed passed, $failed failed ($total total)"

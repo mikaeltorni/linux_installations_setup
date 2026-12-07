@@ -11,9 +11,27 @@ INOTIFY_MAX_USER_INSTANCES="${LIS_INOTIFY_MAX_USER_INSTANCES:-1024}"
 INOTIFY_MAX_USER_WATCHES="${LIS_INOTIFY_MAX_USER_WATCHES:-524288}"
 INOTIFY_MAX_QUEUED_EVENTS="${LIS_INOTIFY_MAX_QUEUED_EVENTS:-65536}"
 
+# Root-gate helpers: prefer the shared installer helpers; fall back to local
+# definitions so standalone sourcing still defers the root-only /etc write
+# via note_sudo_required instead of failing noisily.
+if ! declare -F is_root >/dev/null 2>&1; then
+  is_root() { [ "$(id -u)" -eq 0 ]; }
+fi
+if ! declare -F note_sudo_required >/dev/null 2>&1; then
+  note_sudo_required() { printf 'SKIP (requires sudo): %s\n' "$1"; }
+fi
+
 # configure_inotify_limits — write the sysctl drop-in and apply it live.
+#   Writing /etc/sysctl.d and applying it needs root; when not root the step
+#   is deferred via note_sudo_required.
 #   Args: none. Returns: 0 (sysctl apply failures are logged, not fatal).
 configure_inotify_limits() {
+  printf 'parameters=none\n' >&2
+  if ! is_root; then
+    note_sudo_required "write ${INOTIFY_SYSCTL_FILE} and apply it with sysctl (inotify limits)"
+    printf '0\n' >&2
+    return 0
+  fi
   log info "configure_inotify_limits: writing $INOTIFY_SYSCTL_FILE"
   mkdir -p "$INOTIFY_SYSCTL_DIR"
   cat >"$INOTIFY_SYSCTL_FILE" <<EOF

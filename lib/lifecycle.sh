@@ -88,9 +88,18 @@ detect_nvidia() {
 }
 
 # --- Uninstall: applications only (root-guarded) -----------------------------
+# lis_require_root - Gate a root-only uninstall step. When not root the step is
+#   deferred and recorded in SUDO_REQUIRED_STEPS via note_sudo_required (when
+#   the shared helpers are loaded) so the final report lists it.
+#   Args: $1 - human-readable step description. Returns: 0 when root, 1 when the
+#   step was deferred.
 lis_require_root() {
   if [ "$(id -u)" -ne 0 ]; then
-    msg "SKIP (requires sudo): $1"
+    if declare -F note_sudo_required >/dev/null 2>&1; then
+      note_sudo_required "$1"
+    else
+      msg "SKIP (requires sudo): $1"
+    fi
     return 1
   fi
 }
