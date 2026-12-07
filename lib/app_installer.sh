@@ -194,15 +194,24 @@ install_google_chrome() {
   fi
 }
 
+# install_balena_etcher - Resolve a Balena Etcher release, download the amd64
+# .deb together with the release's SHA256SUMS.Linux.x64.txt, verify the .deb
+# sha256 against that checksum file, and only then 'apt install' it. Fails
+# closed: on any mismatch or missing checksum entry the package is never
+# installed. The resolved release tag is pinned in the installer log.
+# Parameters: none. ETCHER_VERSION selects the release ('latest' or a version).
+# Returns: zero with the result reported in the installer log.
 install_balena_etcher() {
+  printf 'parameters=none\n' >&2
   if need_cmd balena-etcher; then
     msg "balena-etcher already in PATH, skipping"
+    printf '0\n' >&2
     return 0
   fi
   msg "Installing Balena Etcher (${ETCHER_VERSION})"
   apt_install curl jq
   local tmpdir="/tmp/balena-etcher-install"
-  local release_api
+  local release_api release_json tag deb_name deb_url sums_url
   if [[ "$ETCHER_VERSION" == "latest" ]]; then
     release_api="https://api.github.com/repos/balena-io/etcher/releases/latest"
   else
@@ -210,25 +219,70 @@ install_balena_etcher() {
   fi
   rm -rf "$tmpdir"
   mkdir -p "$tmpdir"
-  local url
-  url="$(curl -fsSL "$release_api" | jq -r '.assets[]? | select(.name | test("_amd64[.]deb$")) | .browser_download_url' | head -n 1)" || { log "error" "Failed to query Etcher release API"; rm -rf "$tmpdir"; return 0; }
-  if [ -z "$url" ]; then
+  if ! release_json="$(curl -fsSL "$release_api")"; then
+    log "error" "Failed to query Etcher release API"
+    rm -rf "$tmpdir"
+    printf '0\n' >&2
+    return 0
+  fi
+  tag="$(printf '%s' "$release_json" | jq -r '.tag_name // empty')"
+  # Pin the resolved tag in the log so the installed build is traceable.
+  log "info" "Balena Etcher release resolved to tag ${tag:-unknown} (ETCHER_VERSION=${ETCHER_VERSION})"
+  deb_name="$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | test("_amd64[.]deb$")) | .name' | head -n 1)"
+  deb_url="$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | test("_amd64[.]deb$")) | .browser_download_url' | head -n 1)"
+  sums_url="$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name == "SHA256SUMS.Linux.x64.txt") | .browser_download_url' | head -n 1)"
+  if [ -z "$deb_url" ] || [ -z "$deb_name" ]; then
     log "error" "No amd64 Debian package found for Balena Etcher ${ETCHER_VERSION}."
     rm -rf "$tmpdir"
+    printf '0\n' >&2
     return 0
   fi
-  if ! curl -fL "$url" -o "$tmpdir/balena-etcher.deb"; then
-    log "error" "Failed to download Etcher package from $url"
+  if [ -z "$sums_url" ]; then
+    log "error" "Release ${tag:-unknown} has no SHA256SUMS.Linux.x64.txt asset; refusing to install an unverified package."
     rm -rf "$tmpdir"
+    printf '0\n' >&2
     return 0
   fi
+  if ! curl -fL "$deb_url" -o "$tmpdir/balena-etcher.deb"; then
+    log "error" "Failed to download Etcher package from $deb_url"
+    rm -rf "$tmpdir"
+    printf '0\n' >&2
+    return 0
+  fi
+  if ! curl -fL "$sums_url" -o "$tmpdir/SHA256SUMS.Linux.x64.txt"; then
+    log "error" "Failed to download Etcher checksums from $sums_url"
+    rm -rf "$tmpdir"
+    printf '0\n' >&2
+    return 0
+  fi
+  # Verify the downloaded .deb against the same release's SHA256SUMS entry
+  # before installing; fail closed on a missing entry or a mismatch.
+  local expected_sha actual_sha
+  expected_sha="$(awk -v f="$deb_name" '$2 == f { print $1; exit }' "$tmpdir/SHA256SUMS.Linux.x64.txt")"
+  if [ -z "$expected_sha" ]; then
+    log "error" "No SHA256SUMS entry for ${deb_name} in release ${tag:-unknown}; refusing to install."
+    rm -rf "$tmpdir"
+    printf '0\n' >&2
+    return 0
+  fi
+  actual_sha="$(sha256sum "$tmpdir/balena-etcher.deb" | cut -d' ' -f1)"
+  if [ "$actual_sha" != "$expected_sha" ]; then
+    log "error" "Etcher .deb sha256 mismatch: expected ${expected_sha}, got ${actual_sha}; refusing to install."
+    rm -rf "$tmpdir"
+    printf '0\n' >&2
+    return 0
+  fi
+  log "info" "Etcher ${deb_name} sha256 verified (${actual_sha})"
   if ! apt install -y "$tmpdir/balena-etcher.deb"; then
     log "error" "Failed to install balena-etcher .deb package."
     rm -rf "$tmpdir"
+    printf '0\n' >&2
     return 0
   fi
   rm -rf "$tmpdir"
   msg "Balena Etcher installed successfully"
+  printf '0\n' >&2
+  return 0
 }
 
 install_gh_cli() {
