@@ -15,10 +15,17 @@ selectable base utilities, desktop apps, and hardware support.
 
 ## Quick start
 
-Run from the checkout in the target user's Ubuntu desktop terminal. System packages require sudo.
+Clone the repository and list its installer components:
 
 ```bash
+git clone https://github.com/mikaeltorni/linux_installations_setup.git
+cd linux_installations_setup
 bash install.sh --list-components
+```
+
+Install Git from the target user's Ubuntu terminal and check its version. System package installation requires sudo.
+
+```bash
 sudo INSTALLER_NO_REBOOT=1 bash install.sh --select git
 git --version
 ```
