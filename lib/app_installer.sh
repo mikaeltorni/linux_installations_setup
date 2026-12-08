@@ -53,9 +53,14 @@ gpg_key_file_fingerprint() {
 # SmartGit is distributed as an official Linux archive rather than an Ubuntu
 # repository. Keep the release URL and SHA-256 together so clean installs are
 # reproducible and a changed upstream artifact cannot be installed silently.
+# Pair rule (fail closed): a SMARTGIT_ARCHIVE_URL that is set and differs from
+# the pinned default requires a matching SMARTGIT_ARCHIVE_SHA256 override too
+# (see install_smartgit); a lone URL override is refused before any download.
+SMARTGIT_DEFAULT_ARCHIVE_URL="https://download.smartgit.dev/smartgit/smartgit-26_1_059-linux-amd64.tar.gz"
+SMARTGIT_DEFAULT_ARCHIVE_SHA256="ea7c7b7854c2e71385a8fb23814b4ec38fd8f6e63311d76a4d048754c124d50d"
 : "${SMARTGIT_VERSION:=26.1.059}"
-: "${SMARTGIT_ARCHIVE_URL:=https://download.smartgit.dev/smartgit/smartgit-26_1_059-linux-amd64.tar.gz}"
-: "${SMARTGIT_ARCHIVE_SHA256:=ea7c7b7854c2e71385a8fb23814b4ec38fd8f6e63311d76a4d048754c124d50d}"
+: "${SMARTGIT_ARCHIVE_URL:=$SMARTGIT_DEFAULT_ARCHIVE_URL}"
+: "${SMARTGIT_ARCHIVE_SHA256:=$SMARTGIT_DEFAULT_ARCHIVE_SHA256}"
 : "${SMARTGIT_INSTALL_ROOT:=/opt}"
 : "${SMARTGIT_DESKTOP_FILE:=/usr/share/applications/smartgit.desktop}"
 : "${SMARTGIT_LAUNCHER:=/usr/local/bin/smartgit}"
@@ -110,6 +115,23 @@ install_smartgit() {
   if smartgit_installation_complete; then
     msg "SmartGit ${SMARTGIT_VERSION} already installed, skipping"
     return 0
+  fi
+
+  # Fail closed: never install an unverified archive. The pin above cannot be
+  # silently emptied, but guard explicitly anyway.
+  if [ -z "${SMARTGIT_ARCHIVE_SHA256:-}" ]; then
+    log "error" "SMARTGIT_ARCHIVE_SHA256 is empty; refusing to install an unverified SmartGit archive from $SMARTGIT_ARCHIVE_URL"
+    return 1
+  fi
+
+  # Pair rule (fail closed): a SMARTGIT_ARCHIVE_URL that differs from the pinned
+  # default must be paired with a matching SMARTGIT_ARCHIVE_SHA256 override. A
+  # lone URL override (sha256 still at the default pin) is refused before any
+  # download, so a redirected URL can never ride on the default payload pin.
+  if [ "$SMARTGIT_ARCHIVE_URL" != "$SMARTGIT_DEFAULT_ARCHIVE_URL" ] \
+    && [ "${SMARTGIT_ARCHIVE_SHA256:-}" = "$SMARTGIT_DEFAULT_ARCHIVE_SHA256" ]; then
+    log "error" "SMARTGIT_ARCHIVE_URL is overridden to $SMARTGIT_ARCHIVE_URL but SMARTGIT_ARCHIVE_SHA256 is not set to a matching override; a URL override requires SMARTGIT_ARCHIVE_SHA256 set too. Refusing to install."
+    return 1
   fi
 
   msg "Installing SmartGit ${SMARTGIT_VERSION} from the official archive"

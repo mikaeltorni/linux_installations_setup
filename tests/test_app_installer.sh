@@ -39,6 +39,10 @@ run_tests() {
   check "install_gh_cli defined" grep -q '^install_gh_cli()' "$APP_INSTALLER"
   check "SmartGit archive is checksum pinned" grep -q 'SMARTGIT_ARCHIVE_SHA256' "$APP_INSTALLER"
   check "SmartGit archive checksum is verified" grep -q 'sha256sum -c' "$APP_INSTALLER"
+  check "SmartGit default archive URL is a pinned constant" grep -q 'SMARTGIT_DEFAULT_ARCHIVE_URL="https://download.smartgit.dev/smartgit/smartgit-26_1_059-linux-amd64.tar.gz"' "$APP_INSTALLER"
+  check "SmartGit default archive sha256 is a pinned constant" grep -q 'SMARTGIT_DEFAULT_ARCHIVE_SHA256="ea7c7b7854c2e71385a8fb23814b4ec38fd8f6e63311d76a4d048754c124d50d"' "$APP_INSTALLER"
+  check "SmartGit pair rule refuses a lone URL override" grep -q 'requires SMARTGIT_ARCHIVE_SHA256 set too' "$APP_INSTALLER"
+  check "SmartGit refuses an unpaired URL override before any download" smartgit_unpaired_url_refused
   check "SmartGit desktop entry is installed" grep -q 'smartgit.desktop' "$APP_INSTALLER"
   check "SmartGit detection is defined" grep -q '^detect_smartgit()' "$LIFECYCLE"
   check "SmartGit uninstall is defined" grep -q '^uninstall_smartgit()' "$LIFECYCLE"
@@ -115,6 +119,44 @@ smartgit_installer_round_trip() (
   # idempotent without downloading or overwriting the managed files.
   install_smartgit || return 1
   detect_smartgit || return 1
+  rm -rf "$tmpdir"
+)
+
+# smartgit_unpaired_url_refused - A SMARTGIT_ARCHIVE_URL override that differs
+# from the pinned default while SMARTGIT_ARCHIVE_SHA256 stays at the default
+# pin must be refused before any download (pair rule, fail closed).
+# Parameters: none.
+# Returns: zero when install_smartgit fails without calling curl.
+smartgit_unpaired_url_refused() (
+  set -euo pipefail
+
+  local tmpdir
+  tmpdir="$(mktemp -d)"
+  SMARTGIT_INSTALL_ROOT="$tmpdir/opt"
+  SMARTGIT_DESKTOP_FILE="$tmpdir/applications/smartgit.desktop"
+  SMARTGIT_LAUNCHER="$tmpdir/bin/smartgit"
+  SMARTGIT_ARCHIVE_URL="https://evil.example/smartgit.tar.gz"
+  source "$APP_INSTALLER"
+  source "$LIFECYCLE"
+  apt_install() { :; }
+  msg() { :; }
+  LOG_LINES=()
+  log() { LOG_LINES+=("$*"); }
+  CURL_CALLS=0
+  curl() { CURL_CALLS=$((CURL_CALLS + 1)); return 0; }
+
+  if install_smartgit; then
+    rm -rf "$tmpdir"
+    return 1
+  fi
+  if [ "$CURL_CALLS" -ne 0 ]; then
+    rm -rf "$tmpdir"
+    return 1
+  fi
+  printf '%s\n' "${LOG_LINES[@]}" | grep -q 'requires SMARTGIT_ARCHIVE_SHA256 set too' || {
+    rm -rf "$tmpdir"
+    return 1
+  }
   rm -rf "$tmpdir"
 )
 
