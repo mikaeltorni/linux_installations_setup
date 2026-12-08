@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: If you use Linux Installation Setup, please cite this repository.
+title: Linux Installation Setup
+type: software
+authors:
+- given-names: Mikael
+  family-names: Törni
+repository-code: https://github.com/mikaeltorni/linux_installations_setup
+license: MIT
+abstract: Linux Installation Setup is an Ubuntu GNOME package installer for workstation users who want selectable base utilities,
+  desktop apps, and hardware support.
+keywords:
+- ubuntu
+- package-management
+- workstation-setup
