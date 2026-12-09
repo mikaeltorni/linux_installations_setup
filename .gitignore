@@ -7,3 +7,4 @@ linux_installations_setup-*.log
 .cursor/skills/programming-prompts/
 .cursor/rules/programming-prompts-always-on.mdc
 # END programming-prompts-cursor
+/tmp/
