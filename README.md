@@ -111,6 +111,23 @@ The following environment variables are supported:
 | `SMARTGIT_INSTALL_ROOT` | Root directory for the versioned archive and stable symlink | `/opt` |
 | `INSTALLER_LOG_LEVEL` | Minimum log level: `debug`, `info`, `warn`, or `error` | `info` |
 | `INSTALLER_PRODUCTION` | Emit JSON log records when set to `1` | `0` |
+| `FEATURES` | Legacy comma-separated component-id filter, forwarded to `--select` when no explicit selection is given | empty |
+| `LIS_SYSCTL_D` | Directory for the inotify sysctl drop-in (test isolation) | `/etc/sysctl.d` |
+| `LIS_INOTIFY_MAX_USER_INSTANCES` | `fs.inotify.max_user_instances` written to `99-inotify-desktop.conf` | `1024` |
+| `LIS_INOTIFY_MAX_USER_WATCHES` | `fs.inotify.max_user_watches` written to the drop-in | `524288` |
+| `LIS_INOTIFY_MAX_QUEUED_EVENTS` | `fs.inotify.max_queued_events` written to the drop-in | `65536` |
+| `BLUETOOTH_GRUB_CONFIG` | GRUB defaults file backed up and edited by the Bluetooth fix | `/etc/default/grub` |
+| `BLUETOOTH_GRUB_CFG` | GRUB menu file read to resolve the kernel menu ID | `/boot/grub/grub.cfg` |
+| `BLUETOOTH_GRUB_ENV` | GRUB environment file written with the one-time `next_entry` | `/boot/grub/grubenv` |
+| `BLUETOOTH_GRUB_BACKUP_DIR` | Where the timestamped GRUB backup is stored | directory of `BLUETOOTH_GRUB_CONFIG` |
+| `NODEJS_MAJOR` | NodeSource major version to install | `22` |
+| `NODESOURCE_APT_DIR` | APT root for the NodeSource keyring and list (test isolation) | `/etc/apt` |
+| `NODESOURCE_GPG_FINGERPRINT` | Expected fingerprint of the NodeSource signing key | `6F71F525282841EEDAF851B42F59B5F99B1BE0B4` |
+
+Named selections live in `installation_configs/` and are loaded with
+`--config NAME`: `default` selects every default-on component,
+`empty` selects none. Each entry records per-component `on`, `favorite`,
+`startup`, `sticky`, `uninstall`, `workspace`, and `config_value` flags.
 
 ## Tests
 
@@ -284,6 +301,10 @@ The same listing's fourth column carries each application's default display
 monitor for the master menu's **m** action (0 = unpinned). Spotify and Discord
 default to monitor 1; the master installer forwards the chosen numbers to
 `linux_workspaces_setup`, which writes the per-application placement rules.
+Both listings derive from one metadata table, `LIS_DESKTOP_APPS` in
+`installer/components.sh`, whose rows use the format
+`id|desktop candidates|startup default|favorite default|monitor default`
+(`&` separates alternative `.desktop` filenames for the same app).
 
 The core command-line tools are also independent components (`git`, `curl`,
 `gpg`, `jq`, and `p7zip`). Compatibility union arrays remain available to the
@@ -333,6 +354,52 @@ applications supports the master menu's `[S]` startup action.
 | `essential_drivers` | Essential hardware drivers (Linux firmware + Bluetooth) | off |
 | `bluetooth_kernel_fix` | Bluetooth MT7922 kernel fix (author's system; selects 6.17.0-40) | off |
 | `nvidia` | NVIDIA drivers (if a GPU is detected) | on |
+
+### Package contents per component
+
+Each APT component installs exactly one package group (declared as an
+`APT_*` array in `install.sh`); app components use vendor archives or Snap
+instead. Knowing the exact packages helps you audit what a component changes:
+
+| Component id | Installs |
+| --- | --- |
+| `git` | `git` |
+| `curl` | `curl` |
+| `gpg` | `gpg` |
+| `jq` | `jq` |
+| `p7zip` | `p7zip-full` |
+| `nodejs` | Node.js major 22 via the NodeSource repository (`nodejs`) |
+| `tmux` | `tmux` |
+| `gh_cli` | GitHub CLI from the official APT repository (`gh`) |
+| `gnome_tooling` | `gnome-shell-extension-manager`, `chrome-gnome-shell`, `gnome-tweaks`, `gnome-shell-extension-prefs`, `dconf-cli`, `dconf-service` |
+| `build_tools` | `make`, `gettext`, `build-essential`, `pkg-config`, `libx11-dev`, `libxi-dev`, `libev-dev` |
+| `python_runtime` | `python3`, `python3-evdev`, `python3-pil`, `python3-gi`, `gnome-keyring`, `gir1.2-secret-1`, `dbus-daemon` |
+| `desktop_utils` | `xbindkeys`, `gnome-screenshot`, `x11-xserver-utils`, `x11-apps`, `xdotool`, `desktop-file-utils` |
+| `inotify_limits` | sysctl drop-in `/etc/sysctl.d/99-inotify-desktop.conf` (no packages) |
+| `audio_speech` | `pulseaudio-utils`, `pipewire-audio`, `speech-dispatcher`, `espeak-ng`, `sound-theme-freedesktop` |
+| `terminal` | `kitty` |
+| `vlc` | `vlc` |
+| `obs` | `obs-studio` |
+| `easyeffects` | `easyeffects` |
+| `remote_desktop` | `remmina`, `remmina-plugin-rdp`, `remmina-plugin-secret` |
+| `baobab` | `baobab` |
+| `gparted` | `gparted` |
+| `virtualization` | `virtinst`, `virt-manager`, `libvirt-daemon-system`, `libvirt-clients`, `bridge-utils` |
+| `chrome` | Google Chrome `.deb` from the official Google repository |
+| `etcher` | balenaEtcher release (`ETCHER_VERSION`, default `latest`) |
+| `smartgit` | SmartGit pinned archive (`SMARTGIT_VERSION`) under `/opt` |
+| `snap_gitkraken` | `snap install gitkraken --classic` |
+| `snap_spotify` | `snap install spotify` |
+| `snap_discord` | `snap install discord` |
+| `albert` | Albert from the OBS repository for the detected Ubuntu series |
+| `essential_drivers` | `linux-firmware`, `bluez` |
+| `bluetooth_kernel_fix` | GRUB configuration only (no packages; requires `essential_drivers`) |
+| `nvidia` | Auto-detected `nvidia-driver-*` plus the `/etc/apt/apt.conf.d/52nvidia-session-safety` policy (see below) |
+| `github_login` | No packages; runs `gh auth login` interactively when a TTY is present |
+
+This repository installs the dconf tooling (`dconf-cli`, `dconf-service`) but
+sets **no gsettings keys** and owns **no keyboard shortcuts** itself —
+desktop settings and hotkeys belong to the configuration repositories.
 
 ## Detect, reconfigure, and uninstall
 
@@ -437,7 +504,7 @@ still apply.
 Components without a reversible uninstall callback clear their installation
 receipt only; they do not undo installed packages, downloaded models or settings.
 Live detection can therefore continue to report an installed resource afterward.
-This applies to: `git`, `curl`, `gpg`, `jq`, `p7zip`, `nodejs`, `tmux`, `github_login`, `gnome_tooling`, `build_tools`, `python_runtime`, `desktop_utils`, `audio_speech`, `terminal`, `remote_desktop`, `baobab`, `gparted`, `virtualization`, `essential_drivers`, `bluetooth_kernel_fix`, `nvidia`, `terminal`, `vlc`, `obs`, `easyeffects`, `remote_desktop`, `baobab`, `gparted`, `chrome`, `etcher`, `smartgit`, `snap_gitkraken`, `snap_spotify`, `snap_discord`, `albert`, `nvidia`, `virtualization`.
+This applies to: `git`, `curl`, `gpg`, `jq`, `p7zip`, `nodejs`, `tmux`, `github_login`, `gnome_tooling`, `build_tools`, `python_runtime`, `desktop_utils`, `audio_speech`, `terminal`, `remote_desktop`, `baobab`, `gparted`, `virtualization`, `essential_drivers`, `bluetooth_kernel_fix`, `nvidia`, `vlc`, `obs`, `easyeffects`, `chrome`, `etcher`, `smartgit`, `snap_gitkraken`, `snap_spotify`, `snap_discord`, `albert`.
 
 Base-system installation requires root (`sudo bash install.sh`); discovery
 and help do not. Successful installation retains the guarded reboot request;
