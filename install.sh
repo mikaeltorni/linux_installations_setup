@@ -68,7 +68,7 @@ APT_GNOME_TOOLING=(
 )
 
 # Build toolchain and development headers for compiling extensions/helpers.
-APT_BUILD_TOOLS=(make cmake gettext build-essential pkg-config libx11-dev libxi-dev libev-dev)
+APT_BUILD_TOOLS=(make cmake gettext build-essential pkg-config libssl-dev libx11-dev libxi-dev libev-dev)
 
 # Kitty terminal emulator.
 APT_TERMINAL=(kitty)

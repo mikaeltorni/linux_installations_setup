@@ -10,3 +10,4 @@ for tool in make cmake pkg-config; do
 done
 [[ /var/lib/mt-stack/receipts/linux_installations_setup/build_tools -nt "$marker" ]]
 [[ ! "$HOME/.local/state/isc/receipts/linux_installations_setup/build_tools" -nt "$marker" ]]
+pkg-config --modversion openssl
