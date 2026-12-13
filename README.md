@@ -181,6 +181,9 @@ python3 -m py_compile tests/*.py
   exact kernel menu ID from `/boot/grub/grub.cfg`, and writes a one-time
   `next_entry` with `grub-reboot`. It does not reboot; use
   `BLUETOOTH_KERNEL_VERSION` to target a different installed kernel.
+  On an Ubuntu live ISO without an installed GRUB menu, the installer skips
+  kernel selection and leaves the boot configuration unchanged. Test this
+  path on a disposable live session with `bash tests/check_live_bluetooth.sh`.
 - Extension `metadata.json` pinning lives in `linux_configuration_setup`
   (`lcs-tools patch-metadata`), not in this repository.
 
