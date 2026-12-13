@@ -375,7 +375,7 @@ instead. Knowing the exact packages helps you audit what a component changes:
 | `tmux` | `tmux` |
 | `gh_cli` | GitHub CLI from the official APT repository (`gh`) |
 | `gnome_tooling` | `gnome-shell-extension-manager`, `chrome-gnome-shell`, `gnome-tweaks`, `gnome-shell-extension-prefs`, `dconf-cli`, `dconf-service` |
-| `build_tools` | `make`, `gettext`, `build-essential`, `pkg-config`, `libx11-dev`, `libxi-dev`, `libev-dev` |
+| `build_tools` | `make`, `cmake`, `gettext`, `build-essential`, `pkg-config`, `libx11-dev`, `libxi-dev`, `libev-dev` |
 | `python_runtime` | `python3`, `python3-evdev`, `python3-pil`, `python3-gi`, `gnome-keyring`, `gir1.2-secret-1`, `dbus-daemon` |
 | `desktop_utils` | `xbindkeys`, `gnome-screenshot`, `x11-xserver-utils`, `x11-apps`, `xdotool`, `desktop-file-utils` |
 | `inotify_limits` | sysctl drop-in `/etc/sysctl.d/99-inotify-desktop.conf` (no packages) |
