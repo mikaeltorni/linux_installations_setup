@@ -101,13 +101,22 @@ bluetooth_kernel_boot_configured() {
 # Writing /etc/default/grub backups and grubenv needs root; when not root the
 # step is deferred via note_sudo_required.
 # Parameters: none.
-# Returns: zero on success or privilege deferral, non-zero on failure.
+# Returns: zero on success, live media or privilege deferral, non-zero on failure.
 configure_bluetooth_kernel_boot() {
   printf 'parameters=none\n' >&2
   local menu_id grub_env="${BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
 
   if ! is_root; then
     note_sudo_required "configure Bluetooth kernel boot fix (back up ${BLUETOOTH_GRUB_CONFIG}, grub-reboot)"
+    printf '0\n' >&2
+    return 0
+  fi
+
+  # Casper boots from the ISO, so there is no installed next-boot entry.
+  if [[ "$BLUETOOTH_GRUB_CFG" == /boot/grub/grub.cfg && ! -e "$BLUETOOTH_GRUB_CFG" &&
+        -f /cdrom/casper/filesystem.size && $(findmnt -no FSTYPE /) == overlay &&
+        $(findmnt -no FSTYPE /rofs) == squashfs ]]; then
+    msg "Skipping Bluetooth kernel selection on Ubuntu live media (no installed GRUB menu)"
     printf '0\n' >&2
     return 0
   fi
@@ -136,4 +145,5 @@ configure_bluetooth_kernel_boot() {
   fi
 
   msg "Bluetooth kernel fix configured for next boot ($menu_id); reboot was not requested"
+  printf '0\n' >&2
 }
