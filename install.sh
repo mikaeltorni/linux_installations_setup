@@ -137,6 +137,10 @@ SNAP_APPS=("${SNAP_GITKRAKEN[@]}" "${SNAP_SPOTIFY[@]}" "${SNAP_DISCORD[@]}")
 # manifest maps each component id to an install_* step from the lib files above.
 # The framework was already resolved above (for isc_load_helpers); activate the
 # component runtime from the same checkout.
+# Root package operations must not create root-owned state in the desktop home.
+if [[ $EUID -eq 0 && -z ${XDG_STATE_HOME:-} && -z ${ISC_RECEIPT_DIR:-} ]]; then
+  ISC_RECEIPT_DIR=/var/lib/mt-stack/receipts
+fi
 isc_activate_components
 source "$SCRIPT_DIR/installer/components.sh"
 
