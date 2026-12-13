@@ -81,6 +81,10 @@ user-level applications.
 sudo bash install.sh
 ```
 
+Root runs store component receipts under `/var/lib/mt-stack/receipts` by
+default so the desktop user can still write their own receipts. Explicit
+`ISC_RECEIPT_DIR` and `XDG_STATE_HOME` settings take precedence.
+
 The installer writes a timestamped log to `.log/` and reboots after a
 10-second delay when installation succeeds.
 
