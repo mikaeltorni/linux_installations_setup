@@ -66,6 +66,7 @@ any sibling setup repository.
 
 ## Requirements
 
+- **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11 — two full workstation-profile installs on the verification VM (broader support: 20.04/22.04/24.04 with GNOME, listed below).
 - Ubuntu 20.04, 22.04, or 24.04 with GNOME
 - An active internet connection
 - A logged-in graphical desktop session
