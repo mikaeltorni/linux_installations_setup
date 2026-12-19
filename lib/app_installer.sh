@@ -105,18 +105,12 @@ smartgit_installation_complete() {
   grep -Fxq "Icon=$current_dir/bin/smartgit-256.png" "$desktop_file"
 }
 
-install_smartgit() {
-  local install_dir current_dir desktop_file launcher gtk_package
-  install_dir="$(smartgit_install_dir)"
-  current_dir="$(smartgit_current_dir)"
-  desktop_file="$SMARTGIT_DESKTOP_FILE"
-  launcher="$SMARTGIT_LAUNCHER"
-
-  if smartgit_installation_complete; then
-    msg "SmartGit ${SMARTGIT_VERSION} already installed, skipping"
-    return 0
-  fi
-
+# smartgit_archive_pins_valid - Fail-closed pin guards for the SmartGit archive:
+# refuse an empty checksum pin and a lone URL override that still carries the
+# default payload pin.
+# Parameters: none (reads the SMARTGIT_ARCHIVE_* globals).
+# Returns: 0 when the pins are usable; 1 after logging the refusal.
+smartgit_archive_pins_valid() {
   # Fail closed: never install an unverified archive. The pin above cannot be
   # silently emptied, but guard explicitly anyway.
   if [ -z "${SMARTGIT_ARCHIVE_SHA256:-}" ]; then
@@ -133,6 +127,110 @@ install_smartgit() {
     log "error" "SMARTGIT_ARCHIVE_URL is overridden to $SMARTGIT_ARCHIVE_URL but SMARTGIT_ARCHIVE_SHA256 is not set to a matching override; a URL override requires SMARTGIT_ARCHIVE_SHA256 set too. Refusing to install."
     return 1
   fi
+  return 0
+}
+
+# smartgit_download_archive - Download the SmartGit archive.
+# Parameters: $1 - archive URL; $2 - destination path.
+# Returns: 0 on download success; 1 after logging the failure.
+smartgit_download_archive() {
+  if ! curl -fsSL -o "$2" -- "$1"; then
+    log "error" "Failed to download SmartGit archive from $1"
+    return 1
+  fi
+  return 0
+}
+
+# smartgit_verify_archive - Check the downloaded archive against the pinned sha256.
+# Parameters: $1 - archive path.
+# Returns: 0 when the checksum matches; 1 after logging the mismatch.
+smartgit_verify_archive() {
+  if ! printf '%s  %s\n' "$SMARTGIT_ARCHIVE_SHA256" "$1" | sha256sum -c - >/dev/null; then
+    log "error" "SmartGit archive checksum verification failed; refusing installation."
+    return 1
+  fi
+  return 0
+}
+
+# smartgit_extract_archive - Extract the archive and check the expected payload.
+# Parameters: $1 - archive path; $2 - extraction directory.
+# Returns: 0 when the launcher and icons are present; 1 after logging the failure.
+smartgit_extract_archive() {
+  if ! tar -xzf "$1" -C "$2"; then
+    log "error" "Failed to extract the SmartGit archive."
+    return 1
+  fi
+  if [ ! -x "$2/smartgit/bin/smartgit.sh" ] || \
+     [ ! -f "$2/smartgit/bin/smartgit.svg" ] || \
+     [ ! -f "$2/smartgit/bin/smartgit-256.png" ]; then
+    log "error" "SmartGit archive did not contain the expected launcher and PNG icon."
+    return 1
+  fi
+  return 0
+}
+
+# smartgit_write_desktop_entry - Write and validate the SmartGit desktop entry.
+# Parameters: $1 - desktop file path to write; $2 - stable install path (current_dir).
+# Returns: 0 when the entry is written and valid; 1 after logging the failure.
+smartgit_write_desktop_entry() {
+  {
+    printf '%s\n' '[Desktop Entry]' 'Version=1.0' 'Type=Application' 'Name=SmartGit'
+    printf '%s\n' 'Comment=Git client' "Exec=$2/bin/smartgit.sh %U"
+    printf '%s\n' "Icon=$2/bin/smartgit-256.png" 'Terminal=false'
+    printf '%s\n' 'Categories=Development;RevisionControl;' 'StartupNotify=true'
+    printf '%s\n' 'StartupWMClass=SmartGit'
+  } >"$1"
+  if command -v desktop-file-validate >/dev/null 2>&1 && \
+     ! desktop-file-validate "$1"; then
+    log "error" "Generated SmartGit desktop entry failed validation."
+    return 1
+  fi
+  return 0
+}
+
+# smartgit_deploy - Move the extracted tree into place and wire up the stable
+# symlink, launcher, desktop entry, and desktop database.
+# Parameters: $1 - tmpdir; $2 - extracted dir; $3 - install_dir; $4 - current_dir; $5 - desktop_file; $6 - launcher.
+# Returns: 0 on success; 1 after logging the failing step.
+smartgit_deploy() {
+  local tmpdir="$1" extracted="$2" install_dir="$3" current_dir="$4" desktop_file="$5" launcher="$6"
+  if ! install -m 0755 -d "$SMARTGIT_INSTALL_ROOT" "$(dirname "$desktop_file")" "$(dirname "$launcher")"; then
+    log "error" "Could not create SmartGit installation directories."
+    return 1
+  fi
+  if [ -e "$install_dir" ] || [ -L "$install_dir" ]; then
+    rm -rf -- "$install_dir"
+  fi
+  if ! mv "$extracted" "$install_dir"; then
+    log "error" "Could not move SmartGit into $install_dir"
+    return 1
+  fi
+  if ! ln -sfn "$install_dir" "$current_dir" || \
+     ! ln -sfn "$current_dir/bin/smartgit.sh" "$launcher" || \
+     ! install -m 0644 "$tmpdir/smartgit.desktop" "$desktop_file"; then
+    log "error" "Could not finish SmartGit launcher or desktop-entry installation."
+    return 1
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1 && \
+     ! update-desktop-database "$(dirname "$desktop_file")" >/dev/null 2>&1; then
+    log "warn" "Could not refresh the desktop application database after SmartGit installation."
+  fi
+  return 0
+}
+
+install_smartgit() {
+  local install_dir current_dir desktop_file launcher gtk_package
+  install_dir="$(smartgit_install_dir)"
+  current_dir="$(smartgit_current_dir)"
+  desktop_file="$SMARTGIT_DESKTOP_FILE"
+  launcher="$SMARTGIT_LAUNCHER"
+
+  if smartgit_installation_complete; then
+    msg "SmartGit ${SMARTGIT_VERSION} already installed, skipping"
+    return 0
+  fi
+
+  smartgit_archive_pins_valid || return 1
 
   msg "Installing SmartGit ${SMARTGIT_VERSION} from the official archive"
   if gtk_package="$(smartgit_runtime_package)"; then
@@ -141,73 +239,25 @@ install_smartgit() {
     log "warn" "No GTK 3 runtime package is available in the current APT cache; continuing with SmartGit archive installation."
   fi
 
-  local tmpdir archive extracted
+  local tmpdir archive
   tmpdir="$(mktemp -d)" || {
     log "error" "Could not create a temporary directory for SmartGit installation."
     return 1
   }
   archive="$tmpdir/smartgit.tar.gz"
-  if ! curl -fsSL -o "$archive" -- "$SMARTGIT_ARCHIVE_URL"; then
-    log "error" "Failed to download SmartGit archive from $SMARTGIT_ARCHIVE_URL"
+  if ! smartgit_download_archive "$SMARTGIT_ARCHIVE_URL" "$archive" \
+     || ! smartgit_verify_archive "$archive" \
+     || ! smartgit_extract_archive "$archive" "$tmpdir"; then
     rm -rf -- "$tmpdir"
     return 1
   fi
-  if ! printf '%s  %s\n' "$SMARTGIT_ARCHIVE_SHA256" "$archive" | sha256sum -c - >/dev/null; then
-    log "error" "SmartGit archive checksum verification failed; refusing installation."
+  if ! smartgit_write_desktop_entry "$tmpdir/smartgit.desktop" "$current_dir"; then
     rm -rf -- "$tmpdir"
     return 1
   fi
-  if ! tar -xzf "$archive" -C "$tmpdir"; then
-    log "error" "Failed to extract the SmartGit archive."
+  if ! smartgit_deploy "$tmpdir" "$tmpdir/smartgit" "$install_dir" "$current_dir" "$desktop_file" "$launcher"; then
     rm -rf -- "$tmpdir"
     return 1
-  fi
-  extracted="$tmpdir/smartgit"
-  if [ ! -x "$extracted/bin/smartgit.sh" ] || \
-     [ ! -f "$extracted/bin/smartgit.svg" ] || \
-     [ ! -f "$extracted/bin/smartgit-256.png" ]; then
-    log "error" "SmartGit archive did not contain the expected launcher and PNG icon."
-    rm -rf -- "$tmpdir"
-    return 1
-  fi
-
-  {
-    printf '%s\n' '[Desktop Entry]' 'Version=1.0' 'Type=Application' 'Name=SmartGit'
-    printf '%s\n' 'Comment=Git client' "Exec=$current_dir/bin/smartgit.sh %U"
-    printf '%s\n' "Icon=$current_dir/bin/smartgit-256.png" 'Terminal=false'
-    printf '%s\n' 'Categories=Development;RevisionControl;' 'StartupNotify=true'
-    printf '%s\n' 'StartupWMClass=SmartGit'
-  } >"$tmpdir/smartgit.desktop"
-  if command -v desktop-file-validate >/dev/null 2>&1 && \
-     ! desktop-file-validate "$tmpdir/smartgit.desktop"; then
-    log "error" "Generated SmartGit desktop entry failed validation."
-    rm -rf -- "$tmpdir"
-    return 1
-  fi
-
-  if ! install -m 0755 -d "$SMARTGIT_INSTALL_ROOT" "$(dirname "$desktop_file")" "$(dirname "$launcher")"; then
-    log "error" "Could not create SmartGit installation directories."
-    rm -rf -- "$tmpdir"
-    return 1
-  fi
-  if [ -e "$install_dir" ] || [ -L "$install_dir" ]; then
-    rm -rf -- "$install_dir"
-  fi
-  if ! mv "$extracted" "$install_dir"; then
-    log "error" "Could not move SmartGit into $install_dir"
-    rm -rf -- "$tmpdir"
-    return 1
-  fi
-  if ! ln -sfn "$install_dir" "$current_dir" || \
-     ! ln -sfn "$current_dir/bin/smartgit.sh" "$launcher" || \
-     ! install -m 0644 "$tmpdir/smartgit.desktop" "$desktop_file"; then
-    log "error" "Could not finish SmartGit launcher or desktop-entry installation."
-    rm -rf -- "$tmpdir"
-    return 1
-  fi
-  if command -v update-desktop-database >/dev/null 2>&1 && \
-     ! update-desktop-database "$(dirname "$desktop_file")" >/dev/null 2>&1; then
-    log "warn" "Could not refresh the desktop application database after SmartGit installation."
   fi
   rm -rf -- "$tmpdir"
   log "info" "SmartGit ${SMARTGIT_VERSION} installed at $current_dir"
@@ -281,6 +331,62 @@ install_google_chrome() {
   fi
 }
 
+# etcher_release_api_url - Print the GitHub release API URL for the selected
+# ETCHER_VERSION ('latest' or an explicit version).
+# Parameters: none (reads ETCHER_VERSION).
+# Returns: zero, printing the release API URL on stdout.
+etcher_release_api_url() {
+  if [[ "$ETCHER_VERSION" == "latest" ]]; then
+    printf '%s\n' "https://api.github.com/repos/balena-io/etcher/releases/latest"
+  else
+    printf '%s\n' "https://api.github.com/repos/balena-io/etcher/releases/tags/v${ETCHER_VERSION#v}"
+  fi
+}
+
+# etcher_release_assets - Extract the amd64 .deb name/URL and the SHA256SUMS
+# asset URL from a release JSON document.
+# Parameters: $1 - release JSON document.
+# Returns: zero, printing deb name, deb URL, and sums URL on three lines.
+etcher_release_assets() {
+  local release_json="$1"
+  printf '%s\n' \
+    "$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | test("_amd64[.]deb$")) | .name' | head -n 1)" \
+    "$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | test("_amd64[.]deb$")) | .browser_download_url' | head -n 1)" \
+    "$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name == "SHA256SUMS.Linux.x64.txt") | .browser_download_url' | head -n 1)"
+}
+
+# etcher_download - Download one release asset into the per-run directory.
+# Parameters: $1 - asset URL; $2 - destination path; $3 - asset label for errors.
+# Returns: 0 on success; 1 after logging the download failure.
+etcher_download() {
+  if ! curl -fL "$1" -o "$2"; then
+    log "error" "Failed to download $3 from $1"
+    return 1
+  fi
+  return 0
+}
+
+# etcher_verify_deb - Verify the downloaded .deb against the same release's
+# SHA256SUMS entry; fail closed on a missing entry or a mismatch.
+# Parameters: $1 - tmpdir holding balena-etcher.deb and SHA256SUMS.Linux.x64.txt; $2 - deb name; $3 - release tag.
+# Returns: 0 (logging the verified sha) when the checksum matches; 1 after logging the refusal.
+etcher_verify_deb() {
+  local tmpdir="$1" deb_name="$2" tag="$3"
+  local expected_sha actual_sha
+  expected_sha="$(awk -v f="$deb_name" '$2 == f { print $1; exit }' "$tmpdir/SHA256SUMS.Linux.x64.txt")"
+  if [ -z "$expected_sha" ]; then
+    log "error" "No SHA256SUMS entry for ${deb_name} in release ${tag:-unknown}; refusing to install."
+    return 1
+  fi
+  actual_sha="$(sha256sum "$tmpdir/balena-etcher.deb" | cut -d' ' -f1)"
+  if [ "$actual_sha" != "$expected_sha" ]; then
+    log "error" "Etcher .deb sha256 mismatch: expected ${expected_sha}, got ${actual_sha}; refusing to install."
+    return 1
+  fi
+  log "info" "Etcher ${deb_name} sha256 verified (${actual_sha})"
+  return 0
+}
+
 # install_balena_etcher - Resolve a Balena Etcher release, download the amd64
 # .deb together with the release's SHA256SUMS.Linux.x64.txt, verify the .deb
 # sha256 against that checksum file, and only then 'apt install' it. Fails
@@ -311,11 +417,7 @@ install_balena_etcher() {
   # window. The explicit rm -rf "$tmpdir" calls below still clean up on every
   # normal return path.
   trap '[ -n "${tmpdir:-}" ] && rm -rf -- "$tmpdir"' EXIT
-  if [[ "$ETCHER_VERSION" == "latest" ]]; then
-    release_api="https://api.github.com/repos/balena-io/etcher/releases/latest"
-  else
-    release_api="https://api.github.com/repos/balena-io/etcher/releases/tags/v${ETCHER_VERSION#v}"
-  fi
+  release_api="$(etcher_release_api_url)"
   if ! release_json="$(curl -fsSL "$release_api")"; then
     log "error" "Failed to query Etcher release API"
     rm -rf "$tmpdir"
@@ -325,9 +427,7 @@ install_balena_etcher() {
   tag="$(printf '%s' "$release_json" | jq -r '.tag_name // empty')"
   # Pin the resolved tag in the log so the installed build is traceable.
   log "info" "Balena Etcher release resolved to tag ${tag:-unknown} (ETCHER_VERSION=${ETCHER_VERSION})"
-  deb_name="$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | test("_amd64[.]deb$")) | .name' | head -n 1)"
-  deb_url="$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | test("_amd64[.]deb$")) | .browser_download_url' | head -n 1)"
-  sums_url="$(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name == "SHA256SUMS.Linux.x64.txt") | .browser_download_url' | head -n 1)"
+  { read -r deb_name; read -r deb_url; read -r sums_url; } < <(etcher_release_assets "$release_json")
   if [ -z "$deb_url" ] || [ -z "$deb_name" ]; then
     log "error" "No amd64 Debian package found for Balena Etcher ${ETCHER_VERSION}."
     rm -rf "$tmpdir"
@@ -340,36 +440,13 @@ install_balena_etcher() {
     printf '0\n' >&2
     return 0
   fi
-  if ! curl -fL "$deb_url" -o "$tmpdir/balena-etcher.deb"; then
-    log "error" "Failed to download Etcher package from $deb_url"
+  if ! etcher_download "$deb_url" "$tmpdir/balena-etcher.deb" "Etcher package" \
+     || ! etcher_download "$sums_url" "$tmpdir/SHA256SUMS.Linux.x64.txt" "Etcher checksums" \
+     || ! etcher_verify_deb "$tmpdir" "$deb_name" "$tag"; then
     rm -rf "$tmpdir"
     printf '0\n' >&2
     return 0
   fi
-  if ! curl -fL "$sums_url" -o "$tmpdir/SHA256SUMS.Linux.x64.txt"; then
-    log "error" "Failed to download Etcher checksums from $sums_url"
-    rm -rf "$tmpdir"
-    printf '0\n' >&2
-    return 0
-  fi
-  # Verify the downloaded .deb against the same release's SHA256SUMS entry
-  # before installing; fail closed on a missing entry or a mismatch.
-  local expected_sha actual_sha
-  expected_sha="$(awk -v f="$deb_name" '$2 == f { print $1; exit }' "$tmpdir/SHA256SUMS.Linux.x64.txt")"
-  if [ -z "$expected_sha" ]; then
-    log "error" "No SHA256SUMS entry for ${deb_name} in release ${tag:-unknown}; refusing to install."
-    rm -rf "$tmpdir"
-    printf '0\n' >&2
-    return 0
-  fi
-  actual_sha="$(sha256sum "$tmpdir/balena-etcher.deb" | cut -d' ' -f1)"
-  if [ "$actual_sha" != "$expected_sha" ]; then
-    log "error" "Etcher .deb sha256 mismatch: expected ${expected_sha}, got ${actual_sha}; refusing to install."
-    rm -rf "$tmpdir"
-    printf '0\n' >&2
-    return 0
-  fi
-  log "info" "Etcher ${deb_name} sha256 verified (${actual_sha})"
   if ! apt install -y "$tmpdir/balena-etcher.deb"; then
     log "error" "Failed to install balena-etcher .deb package."
     rm -rf "$tmpdir"
