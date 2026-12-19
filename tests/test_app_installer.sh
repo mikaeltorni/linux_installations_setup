@@ -33,10 +33,35 @@ run_tests() {
     fi
   }
 
+  run_installer_surface_checks
+  run_smartgit_pin_checks
+  run_gh_source_checks
+  run_etcher_pin_checks
+  run_chrome_pin_checks
+  run_gh_key_pin_checks
+  run_installer_behavior_checks
+
+  echo ""
+  echo "Results: $passed passed, $failed failed ($total total)"
+  [ "$failed" -eq 0 ]
+}
+
+# run_installer_surface_checks - Check that every installer/detector function
+# the component manifest relies on is defined in the expected library file.
+# Parameters: none (calls check from run_tests).
+# Returns: none; failures are tallied by check.
+run_installer_surface_checks() {
   check "install_google_chrome defined" grep -q '^install_google_chrome()' "$APP_INSTALLER"
   check "install_balena_etcher defined" grep -q '^install_balena_etcher()' "$APP_INSTALLER"
   check "install_smartgit defined" grep -q '^install_smartgit()' "$APP_INSTALLER"
   check "install_gh_cli defined" grep -q '^install_gh_cli()' "$APP_INSTALLER"
+}
+
+# run_smartgit_pin_checks - Check the SmartGit archive pin constants and the
+# fail-closed pair rule in lib/app_installer.sh.
+# Parameters: none (calls check from run_tests).
+# Returns: none; failures are tallied by check.
+run_smartgit_pin_checks() {
   check "SmartGit archive is checksum pinned" grep -q 'SMARTGIT_ARCHIVE_SHA256' "$APP_INSTALLER"
   check "SmartGit archive checksum is verified" grep -q 'sha256sum -c' "$APP_INSTALLER"
   check "SmartGit default archive URL is a pinned constant" grep -q 'SMARTGIT_DEFAULT_ARCHIVE_URL="https://download.smartgit.dev/smartgit/smartgit-26_1_059-linux-amd64.tar.gz"' "$APP_INSTALLER"
@@ -46,12 +71,26 @@ run_tests() {
   check "SmartGit desktop entry is installed" grep -q 'smartgit.desktop' "$APP_INSTALLER"
   check "SmartGit detection is defined" grep -q '^detect_smartgit()' "$LIFECYCLE"
   check "SmartGit uninstall is defined" grep -q '^uninstall_smartgit()' "$LIFECYCLE"
+}
+
+# run_gh_source_checks - Check the GitHub CLI APT source filename and keyring
+# handling in lib/app_installer.sh.
+# Parameters: none (calls check from run_tests).
+# Returns: none; failures are tallied by check.
+run_gh_source_checks() {
   check "gh source file ends in .list" grep -q 'sources.list.d/github-cli\.list' "$APP_INSTALLER"
   check "no extensionless gh source file" bash -c "! grep -q 'github-cli-list' '$APP_INSTALLER'"
   check "gh keyring is not truncated" bash -c "! grep -q 'bs=128 count=1' '$APP_INSTALLER'"
   check "gh keyring is installed atomically" grep -q 'mv "$tmp_keyring" "$keyring"' "$APP_INSTALLER"
   check "gh apt update failure is logged" grep -q 'apt update failed after adding GitHub CLI repo' "$APP_INSTALLER"
   check "gh detection validates apt source keyring" grep -q 'detect_gh_cli().*gh_cli_apt_source_has_readable_keyring' "$LIFECYCLE"
+}
+
+# run_etcher_pin_checks - Check the Etcher SHA256SUMS verification and tmpdir
+# hygiene pins in lib/app_installer.sh.
+# Parameters: none (calls check from run_tests).
+# Returns: none; failures are tallied by check.
+run_etcher_pin_checks() {
   check "Etcher downloads the release SHA256SUMS asset" grep -q 'SHA256SUMS\.Linux\.x64\.txt' "$APP_INSTALLER"
   check "Etcher verifies the .deb sha256 before install" grep -q 'sha256sum "$tmpdir/balena-etcher.deb"' "$APP_INSTALLER"
   check "Etcher refuses install on checksum mismatch" grep -q 'refusing to install' "$APP_INSTALLER"
@@ -59,16 +98,36 @@ run_tests() {
   check "Etcher no longer uses a fixed /tmp install dir" bash -c "! grep -qE '\"/tmp/balena-etcher-install\"' '$APP_INSTALLER'"
   check "Etcher works in a mktemp -d directory" grep -qF 'tmpdir="$(mktemp -d)"' "$APP_INSTALLER"
   check "Etcher registers an EXIT cleanup trap" bash -c "grep -qE 'trap .*rm -rf -- .*tmpdir.* EXIT' '$APP_INSTALLER'"
+}
+
+# run_chrome_pin_checks - Check the Chrome signing-key fingerprint pin and the
+# atomic keyring install in lib/app_installer.sh.
+# Parameters: none (calls check from run_tests).
+# Returns: none; failures are tallied by check.
+run_chrome_pin_checks() {
   check "Chrome signing key fingerprint is pinned as a plain constant" grep -q 'GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT="EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"' "$APP_INSTALLER"
   check "Chrome fingerprint pin is not env-overridable" bash -c "! grep -qE ':\\s*\"\\$\\{GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT' '$APP_INSTALLER'"
   check "Chrome key fingerprint is read via gpg --show-keys" grep -q 'gpg --show-keys --with-colons' "$APP_INSTALLER"
   check "Chrome keyring is installed atomically after verification" grep -q 'mv -f "$tmp_dearmored" "$keyring"' "$APP_INSTALLER"
   check "Chrome refuses an untrusted signing key" grep -q 'refusing to trust the key' "$APP_INSTALLER"
+}
+
+# run_gh_key_pin_checks - Check the GitHub CLI keyring fingerprint pin and the
+# fail-closed fallback in lib/app_installer.sh.
+# Parameters: none (calls check from run_tests).
+# Returns: none; failures are tallied by check.
+run_gh_key_pin_checks() {
   check "gh keyring fingerprint is pinned as a plain constant" grep -q 'GH_CLI_ARCHIVE_KEY_FINGERPRINT="2C6106201985B60E6C7AC87323F3D4EA75716059"' "$APP_INSTALLER"
   check "gh fingerprint pin is not env-overridable" bash -c "! grep -qE ':\\s*\"\\$\\{GH_CLI_ARCHIVE_KEY_FINGERPRINT' '$APP_INSTALLER'"
   check "gh keyring fingerprint is verified before install" grep -q 'gpg_key_file_fingerprint "$tmp_keyring"' "$APP_INSTALLER"
   check "gh refuses an untrusted keyring and falls back" grep -q 'refusing to trust the key. Falling back to the Ubuntu gh package.' "$APP_INSTALLER"
+}
 
+# run_installer_behavior_checks - Drive the real installers against mocked
+# curl/gpg/apt fixtures and check the observed behavior.
+# Parameters: none (calls check from run_tests).
+# Returns: none; failures are tallied by check.
+run_installer_behavior_checks() {
   check "SmartGit archive installs a launchable desktop entry" smartgit_installer_round_trip
   check "Etcher install verifies SHA256SUMS and installs" etcher_install_case good
   check "Etcher refuses install on SHA256SUMS mismatch" etcher_install_case tampered
@@ -76,10 +135,6 @@ run_tests() {
   check "Chrome refuses a signing key with a wrong fingerprint" chrome_key_case tampered
   check "gh install trusts the pinned keyring" gh_key_case good
   check "gh refuses a keyring with a wrong fingerprint" gh_key_case tampered
-
-  echo ""
-  echo "Results: $passed passed, $failed failed ($total total)"
-  [ "$failed" -eq 0 ]
 }
 
 smartgit_installer_round_trip() (
