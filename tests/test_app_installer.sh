@@ -62,11 +62,11 @@ run_installer_surface_checks() {
 # Parameters: none (calls check from run_tests).
 # Returns: none; failures are tallied by check.
 run_smartgit_pin_checks() {
-  check "SmartGit archive is checksum pinned" grep -q 'SMARTGIT_ARCHIVE_SHA256' "$APP_INSTALLER"
+  check "SmartGit archive is checksum pinned" grep -q 'LIS_SMARTGIT_ARCHIVE_SHA256' "$APP_INSTALLER"
   check "SmartGit archive checksum is verified" grep -q 'sha256sum -c' "$APP_INSTALLER"
   check "SmartGit default archive URL is a pinned constant" grep -q 'SMARTGIT_DEFAULT_ARCHIVE_URL="https://download.smartgit.dev/smartgit/smartgit-26_1_059-linux-amd64.tar.gz"' "$APP_INSTALLER"
   check "SmartGit default archive sha256 is a pinned constant" grep -q 'SMARTGIT_DEFAULT_ARCHIVE_SHA256="ea7c7b7854c2e71385a8fb23814b4ec38fd8f6e63311d76a4d048754c124d50d"' "$APP_INSTALLER"
-  check "SmartGit pair rule refuses a lone URL override" grep -q 'requires SMARTGIT_ARCHIVE_SHA256 set too' "$APP_INSTALLER"
+  check "SmartGit pair rule refuses a lone URL override" grep -q 'requires LIS_SMARTGIT_ARCHIVE_SHA256 set too' "$APP_INSTALLER"
   check "SmartGit refuses an unpaired URL override before any download" smartgit_unpaired_url_refused
   check "SmartGit desktop entry is installed" grep -q 'smartgit.desktop' "$APP_INSTALLER"
   check "SmartGit detection is defined" grep -q '^detect_smartgit()' "$LIFECYCLE"
@@ -152,11 +152,11 @@ smartgit_installer_round_trip() (
   tar -czf "$archive" -C "$tmpdir" smartgit
   sha256="$(sha256sum "$archive" | cut -d' ' -f1)"
 
-  SMARTGIT_INSTALL_ROOT="$tmpdir/opt"
-  SMARTGIT_DESKTOP_FILE="$tmpdir/applications/smartgit.desktop"
-  SMARTGIT_LAUNCHER="$tmpdir/bin/smartgit"
-  SMARTGIT_ARCHIVE_URL="file://$archive"
-  SMARTGIT_ARCHIVE_SHA256="$sha256"
+  LIS_SMARTGIT_INSTALL_ROOT="$tmpdir/opt"
+  LIS_SMARTGIT_DESKTOP_FILE="$tmpdir/applications/smartgit.desktop"
+  LIS_SMARTGIT_LAUNCHER="$tmpdir/bin/smartgit"
+  LIS_SMARTGIT_ARCHIVE_URL="file://$archive"
+  LIS_SMARTGIT_ARCHIVE_SHA256="$sha256"
   source "$APP_INSTALLER"
   source "$LIFECYCLE"
   apt_install() { :; }
@@ -165,10 +165,10 @@ smartgit_installer_round_trip() (
 
   install_smartgit || return 1
   detect_smartgit || return 1
-  [ -L "$SMARTGIT_INSTALL_ROOT/smartgit" ] || return 1
-  [ -L "$SMARTGIT_LAUNCHER" ] || return 1
-  grep -Fxq "Exec=$SMARTGIT_INSTALL_ROOT/smartgit/bin/smartgit.sh %U" "$SMARTGIT_DESKTOP_FILE" || return 1
-  grep -Fxq "Icon=$SMARTGIT_INSTALL_ROOT/smartgit/bin/smartgit-256.png" "$SMARTGIT_DESKTOP_FILE" || return 1
+  [ -L "$LIS_SMARTGIT_INSTALL_ROOT/smartgit" ] || return 1
+  [ -L "$LIS_SMARTGIT_LAUNCHER" ] || return 1
+  grep -Fxq "Exec=$LIS_SMARTGIT_INSTALL_ROOT/smartgit/bin/smartgit.sh %U" "$LIS_SMARTGIT_DESKTOP_FILE" || return 1
+  grep -Fxq "Icon=$LIS_SMARTGIT_INSTALL_ROOT/smartgit/bin/smartgit-256.png" "$LIS_SMARTGIT_DESKTOP_FILE" || return 1
 
   # A second pass must keep the complete installation intact and remain
   # idempotent without downloading or overwriting the managed files.
@@ -177,8 +177,8 @@ smartgit_installer_round_trip() (
   rm -rf "$tmpdir"
 )
 
-# smartgit_unpaired_url_refused - A SMARTGIT_ARCHIVE_URL override that differs
-# from the pinned default while SMARTGIT_ARCHIVE_SHA256 stays at the default
+# smartgit_unpaired_url_refused - A LIS_SMARTGIT_ARCHIVE_URL override that differs
+# from the pinned default while LIS_SMARTGIT_ARCHIVE_SHA256 stays at the default
 # pin must be refused before any download (pair rule, fail closed).
 # Parameters: none.
 # Returns: zero when install_smartgit fails without calling curl.
@@ -187,10 +187,10 @@ smartgit_unpaired_url_refused() (
 
   local tmpdir
   tmpdir="$(mktemp -d)"
-  SMARTGIT_INSTALL_ROOT="$tmpdir/opt"
-  SMARTGIT_DESKTOP_FILE="$tmpdir/applications/smartgit.desktop"
-  SMARTGIT_LAUNCHER="$tmpdir/bin/smartgit"
-  SMARTGIT_ARCHIVE_URL="https://evil.example/smartgit.tar.gz"
+  LIS_SMARTGIT_INSTALL_ROOT="$tmpdir/opt"
+  LIS_SMARTGIT_DESKTOP_FILE="$tmpdir/applications/smartgit.desktop"
+  LIS_SMARTGIT_LAUNCHER="$tmpdir/bin/smartgit"
+  LIS_SMARTGIT_ARCHIVE_URL="https://evil.example/smartgit.tar.gz"
   source "$APP_INSTALLER"
   source "$LIFECYCLE"
   apt_install() { :; }
@@ -208,7 +208,7 @@ smartgit_unpaired_url_refused() (
     rm -rf "$tmpdir"
     return 1
   fi
-  printf '%s\n' "${LOG_LINES[@]}" | grep -q 'requires SMARTGIT_ARCHIVE_SHA256 set too' || {
+  printf '%s\n' "${LOG_LINES[@]}" | grep -q 'requires LIS_SMARTGIT_ARCHIVE_SHA256 set too' || {
     rm -rf "$tmpdir"
     return 1
   }
@@ -271,7 +271,7 @@ JSON
     esac
   }
 
-  ETCHER_VERSION="latest"
+  LIS_ETCHER_VERSION="latest"
   source "$APP_INSTALLER"
   install_balena_etcher
 

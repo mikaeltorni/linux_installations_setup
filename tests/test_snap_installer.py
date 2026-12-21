@@ -24,7 +24,7 @@ def snap_script(body: str) -> str:
     return "\n".join(
         [
             "set -euo pipefail",
-            "INSTALLER_LOG_LEVEL=debug",
+            "LIS_INSTALLER_LOG_LEVEL=debug",
             "source lib/logging.sh",
             "msg() { printf 'msg:%s\\n' \"$*\"; }",
             "need_cmd() { return 1; }",

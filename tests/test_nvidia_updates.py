@@ -72,7 +72,7 @@ main_inner "$@"
 printf 'pending=%s\n' "${SUDO_REQUIRED_STEPS[*]}"
 '''
     environment = dict(os.environ, PROJECT=str(PROJECT), ISC_FUNCTIONS_DIR=str(FRAMEWORK),
-                       XDG_STATE_HOME=str(directory / "state"), INSTALLER_LOG_LEVEL="error",
+                       XDG_STATE_HOME=str(directory / "state"), LIS_INSTALLER_LOG_LEVEL="error",
                        LIS_NVIDIA_APT_CONFIG_DIR=str(directory / "apt.conf.d"),
                        MOCK_ROOT_STATUS="0" if privileged else "1", MOCK_SMI_STATUS=str(smi_status),
                        MOCK_APT_LOG=str(directory / "apt.calls"))

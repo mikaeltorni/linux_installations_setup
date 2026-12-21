@@ -53,24 +53,24 @@ gpg_key_file_fingerprint() {
 # SmartGit is distributed as an official Linux archive rather than an Ubuntu
 # repository. Keep the release URL and SHA-256 together so clean installs are
 # reproducible and a changed upstream artifact cannot be installed silently.
-# Pair rule (fail closed): a SMARTGIT_ARCHIVE_URL that is set and differs from
-# the pinned default requires a matching SMARTGIT_ARCHIVE_SHA256 override too
+# Pair rule (fail closed): a LIS_SMARTGIT_ARCHIVE_URL that is set and differs from
+# the pinned default requires a matching LIS_SMARTGIT_ARCHIVE_SHA256 override too
 # (see install_smartgit); a lone URL override is refused before any download.
 SMARTGIT_DEFAULT_ARCHIVE_URL="https://download.smartgit.dev/smartgit/smartgit-26_1_059-linux-amd64.tar.gz"
 SMARTGIT_DEFAULT_ARCHIVE_SHA256="ea7c7b7854c2e71385a8fb23814b4ec38fd8f6e63311d76a4d048754c124d50d"
-: "${SMARTGIT_VERSION:=26.1.059}"
-: "${SMARTGIT_ARCHIVE_URL:=$SMARTGIT_DEFAULT_ARCHIVE_URL}"
-: "${SMARTGIT_ARCHIVE_SHA256:=$SMARTGIT_DEFAULT_ARCHIVE_SHA256}"
-: "${SMARTGIT_INSTALL_ROOT:=/opt}"
-: "${SMARTGIT_DESKTOP_FILE:=/usr/share/applications/smartgit.desktop}"
-: "${SMARTGIT_LAUNCHER:=/usr/local/bin/smartgit}"
+: "${LIS_SMARTGIT_VERSION:=26.1.059}"
+: "${LIS_SMARTGIT_ARCHIVE_URL:=$SMARTGIT_DEFAULT_ARCHIVE_URL}"
+: "${LIS_SMARTGIT_ARCHIVE_SHA256:=$SMARTGIT_DEFAULT_ARCHIVE_SHA256}"
+: "${LIS_SMARTGIT_INSTALL_ROOT:=/opt}"
+: "${LIS_SMARTGIT_DESKTOP_FILE:=/usr/share/applications/smartgit.desktop}"
+: "${LIS_SMARTGIT_LAUNCHER:=/usr/local/bin/smartgit}"
 
 smartgit_install_dir() {
-  printf '%s/smartgit-%s\n' "$SMARTGIT_INSTALL_ROOT" "$SMARTGIT_VERSION"
+  printf '%s/smartgit-%s\n' "$LIS_SMARTGIT_INSTALL_ROOT" "$LIS_SMARTGIT_VERSION"
 }
 
 smartgit_current_dir() {
-  printf '%s/smartgit\n' "$SMARTGIT_INSTALL_ROOT"
+  printf '%s/smartgit\n' "$LIS_SMARTGIT_INSTALL_ROOT"
 }
 
 smartgit_runtime_package() {
@@ -93,13 +93,13 @@ smartgit_runtime_package() {
 smartgit_installation_complete() {
   local current_dir desktop_file
   current_dir="$(smartgit_current_dir)"
-  desktop_file="$SMARTGIT_DESKTOP_FILE"
+  desktop_file="$LIS_SMARTGIT_DESKTOP_FILE"
   [ -x "$current_dir/bin/smartgit.sh" ] || return 1
   [ -f "$current_dir/bin/smartgit.svg" ] || return 1
   [ -f "$current_dir/bin/smartgit-256.png" ] || return 1
   [ -L "$current_dir" ] || return 1
-  [ -L "$SMARTGIT_LAUNCHER" ] || return 1
-  [ -x "$SMARTGIT_LAUNCHER" ] || return 1
+  [ -L "$LIS_SMARTGIT_LAUNCHER" ] || return 1
+  [ -x "$LIS_SMARTGIT_LAUNCHER" ] || return 1
   [ -f "$desktop_file" ] || return 1
   grep -Fxq "Exec=$current_dir/bin/smartgit.sh %U" "$desktop_file" || return 1
   grep -Fxq "Icon=$current_dir/bin/smartgit-256.png" "$desktop_file"
@@ -113,18 +113,18 @@ smartgit_installation_complete() {
 smartgit_archive_pins_valid() {
   # Fail closed: never install an unverified archive. The pin above cannot be
   # silently emptied, but guard explicitly anyway.
-  if [ -z "${SMARTGIT_ARCHIVE_SHA256:-}" ]; then
-    log "error" "SMARTGIT_ARCHIVE_SHA256 is empty; refusing to install an unverified SmartGit archive from $SMARTGIT_ARCHIVE_URL"
+  if [ -z "${LIS_SMARTGIT_ARCHIVE_SHA256:-}" ]; then
+    log "error" "LIS_SMARTGIT_ARCHIVE_SHA256 is empty; refusing to install an unverified SmartGit archive from $LIS_SMARTGIT_ARCHIVE_URL"
     return 1
   fi
 
-  # Pair rule (fail closed): a SMARTGIT_ARCHIVE_URL that differs from the pinned
-  # default must be paired with a matching SMARTGIT_ARCHIVE_SHA256 override. A
+  # Pair rule (fail closed): a LIS_SMARTGIT_ARCHIVE_URL that differs from the pinned
+  # default must be paired with a matching LIS_SMARTGIT_ARCHIVE_SHA256 override. A
   # lone URL override (sha256 still at the default pin) is refused before any
   # download, so a redirected URL can never ride on the default payload pin.
-  if [ "$SMARTGIT_ARCHIVE_URL" != "$SMARTGIT_DEFAULT_ARCHIVE_URL" ] \
-    && [ "${SMARTGIT_ARCHIVE_SHA256:-}" = "$SMARTGIT_DEFAULT_ARCHIVE_SHA256" ]; then
-    log "error" "SMARTGIT_ARCHIVE_URL is overridden to $SMARTGIT_ARCHIVE_URL but SMARTGIT_ARCHIVE_SHA256 is not set to a matching override; a URL override requires SMARTGIT_ARCHIVE_SHA256 set too. Refusing to install."
+  if [ "$LIS_SMARTGIT_ARCHIVE_URL" != "$SMARTGIT_DEFAULT_ARCHIVE_URL" ] \
+    && [ "${LIS_SMARTGIT_ARCHIVE_SHA256:-}" = "$SMARTGIT_DEFAULT_ARCHIVE_SHA256" ]; then
+    log "error" "LIS_SMARTGIT_ARCHIVE_URL is overridden to $LIS_SMARTGIT_ARCHIVE_URL but LIS_SMARTGIT_ARCHIVE_SHA256 is not set to a matching override; a URL override requires LIS_SMARTGIT_ARCHIVE_SHA256 set too. Refusing to install."
     return 1
   fi
   return 0
@@ -145,7 +145,7 @@ smartgit_download_archive() {
 # Parameters: $1 - archive path.
 # Returns: 0 when the checksum matches; 1 after logging the mismatch.
 smartgit_verify_archive() {
-  if ! printf '%s  %s\n' "$SMARTGIT_ARCHIVE_SHA256" "$1" | sha256sum -c - >/dev/null; then
+  if ! printf '%s  %s\n' "$LIS_SMARTGIT_ARCHIVE_SHA256" "$1" | sha256sum -c - >/dev/null; then
     log "error" "SmartGit archive checksum verification failed; refusing installation."
     return 1
   fi
@@ -194,7 +194,7 @@ smartgit_write_desktop_entry() {
 # Returns: 0 on success; 1 after logging the failing step.
 smartgit_deploy() {
   local tmpdir="$1" extracted="$2" install_dir="$3" current_dir="$4" desktop_file="$5" launcher="$6"
-  if ! install -m 0755 -d "$SMARTGIT_INSTALL_ROOT" "$(dirname "$desktop_file")" "$(dirname "$launcher")"; then
+  if ! install -m 0755 -d "$LIS_SMARTGIT_INSTALL_ROOT" "$(dirname "$desktop_file")" "$(dirname "$launcher")"; then
     log "error" "Could not create SmartGit installation directories."
     return 1
   fi
@@ -222,17 +222,17 @@ install_smartgit() {
   local install_dir current_dir desktop_file launcher gtk_package
   install_dir="$(smartgit_install_dir)"
   current_dir="$(smartgit_current_dir)"
-  desktop_file="$SMARTGIT_DESKTOP_FILE"
-  launcher="$SMARTGIT_LAUNCHER"
+  desktop_file="$LIS_SMARTGIT_DESKTOP_FILE"
+  launcher="$LIS_SMARTGIT_LAUNCHER"
 
   if smartgit_installation_complete; then
-    msg "SmartGit ${SMARTGIT_VERSION} already installed, skipping"
+    msg "SmartGit ${LIS_SMARTGIT_VERSION} already installed, skipping"
     return 0
   fi
 
   smartgit_archive_pins_valid || return 1
 
-  msg "Installing SmartGit ${SMARTGIT_VERSION} from the official archive"
+  msg "Installing SmartGit ${LIS_SMARTGIT_VERSION} from the official archive"
   if gtk_package="$(smartgit_runtime_package)"; then
     apt_install "$gtk_package"
   else
@@ -245,7 +245,7 @@ install_smartgit() {
     return 1
   }
   archive="$tmpdir/smartgit.tar.gz"
-  if ! smartgit_download_archive "$SMARTGIT_ARCHIVE_URL" "$archive" \
+  if ! smartgit_download_archive "$LIS_SMARTGIT_ARCHIVE_URL" "$archive" \
      || ! smartgit_verify_archive "$archive" \
      || ! smartgit_extract_archive "$archive" "$tmpdir"; then
     rm -rf -- "$tmpdir"
@@ -260,7 +260,7 @@ install_smartgit() {
     return 1
   fi
   rm -rf -- "$tmpdir"
-  log "info" "SmartGit ${SMARTGIT_VERSION} installed at $current_dir"
+  log "info" "SmartGit ${LIS_SMARTGIT_VERSION} installed at $current_dir"
 }
 
 # gh_cli_apt_source_has_readable_keyring - validate the configured gh apt key.
@@ -332,14 +332,14 @@ install_google_chrome() {
 }
 
 # etcher_release_api_url - Print the GitHub release API URL for the selected
-# ETCHER_VERSION ('latest' or an explicit version).
-# Parameters: none (reads ETCHER_VERSION).
+# LIS_ETCHER_VERSION ('latest' or an explicit version).
+# Parameters: none (reads LIS_ETCHER_VERSION).
 # Returns: zero, printing the release API URL on stdout.
 etcher_release_api_url() {
-  if [[ "$ETCHER_VERSION" == "latest" ]]; then
+  if [[ "$LIS_ETCHER_VERSION" == "latest" ]]; then
     printf '%s\n' "https://api.github.com/repos/balena-io/etcher/releases/latest"
   else
-    printf '%s\n' "https://api.github.com/repos/balena-io/etcher/releases/tags/v${ETCHER_VERSION#v}"
+    printf '%s\n' "https://api.github.com/repos/balena-io/etcher/releases/tags/v${LIS_ETCHER_VERSION#v}"
   fi
 }
 
@@ -394,7 +394,7 @@ etcher_verify_deb() {
 # installed. All downloads go to a per-run mktemp -d directory (no fixed /tmp
 # path) that is removed by an EXIT trap. The resolved release tag is pinned in
 # the installer log.
-# Parameters: none. ETCHER_VERSION selects the release ('latest' or a version).
+# Parameters: none. LIS_ETCHER_VERSION selects the release ('latest' or a version).
 # Returns: zero with the result reported in the installer log.
 install_balena_etcher() {
   printf 'parameters=none\n' >&2
@@ -403,7 +403,7 @@ install_balena_etcher() {
     printf '0\n' >&2
     return 0
   fi
-  msg "Installing Balena Etcher (${ETCHER_VERSION})"
+  msg "Installing Balena Etcher (${LIS_ETCHER_VERSION})"
   apt_install curl jq
   local tmpdir release_api release_json tag deb_name deb_url sums_url
   if ! tmpdir="$(mktemp -d)"; then
@@ -426,10 +426,10 @@ install_balena_etcher() {
   fi
   tag="$(printf '%s' "$release_json" | jq -r '.tag_name // empty')"
   # Pin the resolved tag in the log so the installed build is traceable.
-  log "info" "Balena Etcher release resolved to tag ${tag:-unknown} (ETCHER_VERSION=${ETCHER_VERSION})"
+  log "info" "Balena Etcher release resolved to tag ${tag:-unknown} (LIS_ETCHER_VERSION=${LIS_ETCHER_VERSION})"
   { read -r deb_name; read -r deb_url; read -r sums_url; } < <(etcher_release_assets "$release_json")
   if [ -z "$deb_url" ] || [ -z "$deb_name" ]; then
-    log "error" "No amd64 Debian package found for Balena Etcher ${ETCHER_VERSION}."
+    log "error" "No amd64 Debian package found for Balena Etcher ${LIS_ETCHER_VERSION}."
     rm -rf "$tmpdir"
     printf '0\n' >&2
     return 0

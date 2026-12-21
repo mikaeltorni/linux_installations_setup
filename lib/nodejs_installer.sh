@@ -6,8 +6,8 @@
 # fingerprint below, dearmored into /etc/apt/keyrings, and the APT source is
 # written directly with signed-by scoping.
 
-NODEJS_MAJOR=22
-: "${NODESOURCE_APT_DIR:=/etc/apt}"
+LIS_NODEJS_MAJOR="${LIS_NODEJS_MAJOR:-22}"
+: "${LIS_NODESOURCE_APT_DIR:=/etc/apt}"
 NODESOURCE_KEY_URL="https://deb.nodesource.com/gpgkey/nodesource.gpg.key"
 # Pinned primary GPG fingerprint of the NodeSource signing key
 # (https://deb.nodesource.com/gpgkey/nodesource.gpg.key, verified 2026-12-07).
@@ -50,7 +50,7 @@ nodejs_major_version() {
 # version 22. This deliberately rejects newer majors because the component
 # promises the Node.js 22 LTS release line.
 detect_nodejs_22() {
-  [[ "$(nodejs_major_version)" == "$NODEJS_MAJOR" ]]
+  [[ "$(nodejs_major_version)" == "$LIS_NODEJS_MAJOR" ]]
 }
 
 # install_nodejs_22 - Configure NodeSource's signed Node.js 22 APT repository
@@ -74,8 +74,8 @@ install_nodejs_22() {
   apt_install ca-certificates curl gnupg
 
   local raw_key key_tmp fpr keyring list_file
-  local keyring="${NODESOURCE_APT_DIR}/keyrings/nodesource.gpg"
-  local list_file="${NODESOURCE_APT_DIR}/sources.list.d/nodesource.list"
+  local keyring="${LIS_NODESOURCE_APT_DIR}/keyrings/nodesource.gpg"
+  local list_file="${LIS_NODESOURCE_APT_DIR}/sources.list.d/nodesource.list"
   raw_key="$(mktemp)"
   key_tmp="$(mktemp)"
   if ! curl -fsSL --max-time 300 "$NODESOURCE_KEY_URL" -o "$raw_key"; then
@@ -93,9 +93,9 @@ install_nodejs_22() {
   fi
   log "info" "NodeSource signing key fingerprint verified (${fpr})"
 
-  if ! install -m 0755 -d "${NODESOURCE_APT_DIR}/keyrings" "${NODESOURCE_APT_DIR}/sources.list.d"; then
+  if ! install -m 0755 -d "${LIS_NODESOURCE_APT_DIR}/keyrings" "${LIS_NODESOURCE_APT_DIR}/sources.list.d"; then
     rm -f -- "$raw_key" "$key_tmp"
-    log "error" "Could not create NodeSource APT directories under ${NODESOURCE_APT_DIR}"
+    log "error" "Could not create NodeSource APT directories under ${LIS_NODESOURCE_APT_DIR}"
     printf '1\n' >&2
     return 1
   fi
@@ -108,9 +108,9 @@ install_nodejs_22() {
   chmod 0644 "$key_tmp"
   mv -f "$key_tmp" "$keyring"
   rm -f -- "$raw_key"
-  echo "deb [arch=amd64 signed-by=${keyring}] https://deb.nodesource.com/node_${NODEJS_MAJOR}.x nodistro main" > "$list_file"
+  echo "deb [arch=amd64 signed-by=${keyring}] https://deb.nodesource.com/node_${LIS_NODEJS_MAJOR}.x nodistro main" > "$list_file"
 
-  log "info" "Configuring the NodeSource Node.js ${NODEJS_MAJOR} APT repository (no setup script executed)"
+  log "info" "Configuring the NodeSource Node.js ${LIS_NODEJS_MAJOR} APT repository (no setup script executed)"
   if ! apt update -y; then
     log "error" "apt update failed after adding the NodeSource repository"
     rm -f -- "$list_file" "$keyring"

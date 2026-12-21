@@ -137,7 +137,7 @@ bluetooth_kernel_fix_component_is_opt_in_and_depends_on_essential_drivers() {
     [ "$entry" = "bluetooth_kernel_fix|Bluetooth MT7922 kernel fix (author's system; selects 6.17.0-40)|off|lis_configure_bluetooth_kernel_boot|detect_bluetooth_kernel_boot||Drivers & hardware|essential_drivers" ] || exit 1
     declare -F lis_configure_bluetooth_kernel_boot >/dev/null 2>&1 || exit 1
     declare -F detect_bluetooth_kernel_boot >/dev/null 2>&1 || exit 1
-    [ "${BLUETOOTH_KERNEL_VERSION:-6.17.0-40-generic}" = "6.17.0-40-generic" ]
+    [ "${LIS_BLUETOOTH_KERNEL_VERSION:-6.17.0-40-generic}" = "6.17.0-40-generic" ]
   )
 }
 

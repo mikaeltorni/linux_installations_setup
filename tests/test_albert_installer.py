@@ -25,7 +25,7 @@ def albert_script(body: str) -> str:
         [
             "set -euo pipefail",
             "TARGET_HOME=/home/test-user",
-            "INSTALLER_LOG_LEVEL=debug",
+            "LIS_INSTALLER_LOG_LEVEL=debug",
             "source lib/logging.sh",
             "msg() { :; }",
             "need_cmd() { return 1; }",

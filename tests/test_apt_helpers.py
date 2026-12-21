@@ -26,7 +26,7 @@ def test_detect_albert_obs_series_noble():
         "\n".join(
             [
                 "set -euo pipefail",
-                "INSTALLER_LOG_LEVEL=error",
+                "LIS_INSTALLER_LOG_LEVEL=error",
                 "source lib/logging.sh",
                 "msg() { :; }",
                 "need_cmd() { command -v \"$1\" >/dev/null 2>&1; }",
@@ -43,13 +43,13 @@ def test_detect_albert_obs_series_noble():
 
 
 def test_detect_albert_obs_series_override():
-    """detect_albert_obs_series should respect ALBERT_OBS_SERIES override."""
+    """detect_albert_obs_series should respect LIS_ALBERT_OBS_SERIES override."""
     proc = run_bash(
         "\n".join(
             [
                 "set -euo pipefail",
-                "ALBERT_OBS_SERIES=xUbuntu_25.04",
-                "INSTALLER_LOG_LEVEL=error",
+                "LIS_ALBERT_OBS_SERIES=xUbuntu_25.04",
+                "LIS_INSTALLER_LOG_LEVEL=error",
                 "source lib/logging.sh",
                 "msg() { :; }",
                 "need_cmd() { command -v \"$1\" >/dev/null 2>&1; }",

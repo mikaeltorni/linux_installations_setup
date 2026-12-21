@@ -7,7 +7,7 @@ set -euo pipefail
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
 SCRIPT_DIR="$PROJECT_DIR"
-INSTALLER_LOG_LEVEL=error
+LIS_INSTALLER_LOG_LEVEL=error
 
 source "$PROJECT_DIR/lib/logging.sh"
 source "$PROJECT_DIR/lib/inotify_limits.sh"

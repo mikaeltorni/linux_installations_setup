@@ -55,8 +55,8 @@ else
 fi
 
 SCRIPT_DIR="$PROJECT_DIR"
-INSTALLER_LOG_LEVEL=error
-export SCRIPT_DIR INSTALLER_LOG_LEVEL MOCK_APT_LOG
+LIS_INSTALLER_LOG_LEVEL=error
+export SCRIPT_DIR LIS_INSTALLER_LOG_LEVEL MOCK_APT_LOG
 source "$PROJECT_DIR/lib/logging.sh"
 eval "$(awk '/^(APT|SNAP)_[A-Z0-9_]*=\(/{printing=1} printing{print} /\)/{if (printing) printing=0}' "$PROJECT_DIR/install.sh")"
 source "$PROJECT_DIR/lib/apt_helpers.sh"

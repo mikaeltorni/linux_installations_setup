@@ -11,8 +11,8 @@
 #     searchable immediately.
 
 detect_albert_obs_series() {
-  if [ -n "${ALBERT_OBS_SERIES:-}" ]; then
-    printf '%s\n' "$ALBERT_OBS_SERIES"
+  if [ -n "${LIS_ALBERT_OBS_SERIES:-}" ]; then
+    printf '%s\n' "$LIS_ALBERT_OBS_SERIES"
     return 0
   fi
   local codename="" version_id="" os_release=""
