@@ -13,7 +13,7 @@ SCRIPT_DIR="$PROJECT_DIR"
 RUNTIME_DIR="/run/user/$(id -u "$TARGET_USER")"
 DISPLAY_VAL="${DISPLAY:-:0}"
 USER_BUS="unix:path=${RUNTIME_DIR}/bus"
-INSTALLER_LOG_LEVEL=error
+LIS_INSTALLER_LOG_LEVEL=error
 source "$PROJECT_DIR/lib/logging.sh"
 source "${ISC_FUNCTIONS_DIR:-$PROJECT_DIR/.installer-support}/installer_helpers.sh"
 source "$PROJECT_DIR/lib/apt_helpers.sh"

@@ -7,10 +7,10 @@
 
 # Defaults are overridable so the same component can be used on another system
 # after inspecting that system's generated GRUB menu.
-BLUETOOTH_KERNEL_VERSION="${BLUETOOTH_KERNEL_VERSION:-6.17.0-40-generic}"
-BLUETOOTH_GRUB_CONFIG="${BLUETOOTH_GRUB_CONFIG:-/etc/default/grub}"
-BLUETOOTH_GRUB_CFG="${BLUETOOTH_GRUB_CFG:-/boot/grub/grub.cfg}"
-BLUETOOTH_GRUB_ENV="${BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
+LIS_BLUETOOTH_KERNEL_VERSION="${LIS_BLUETOOTH_KERNEL_VERSION:-6.17.0-40-generic}"
+LIS_BLUETOOTH_GRUB_CONFIG="${LIS_BLUETOOTH_GRUB_CONFIG:-/etc/default/grub}"
+LIS_BLUETOOTH_GRUB_CFG="${LIS_BLUETOOTH_GRUB_CFG:-/boot/grub/grub.cfg}"
+LIS_BLUETOOTH_GRUB_ENV="${LIS_BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
 
 # Root-gate helpers: prefer the shared installer helpers; fall back to local
 # definitions so standalone sourcing still defers root-only GRUB writes via
@@ -26,8 +26,8 @@ fi
 # configured kernel from grub.cfg. Selecting the ID is stable across localized
 # menu labels and avoids relying on a display title at boot time.
 find_bluetooth_kernel_menu_id() {
-  local kernel="${BLUETOOTH_KERNEL_VERSION:-6.17.0-40-generic}"
-  local grub_cfg="${BLUETOOTH_GRUB_CFG:-/boot/grub/grub.cfg}"
+  local kernel="${LIS_BLUETOOTH_KERNEL_VERSION:-6.17.0-40-generic}"
+  local grub_cfg="${LIS_BLUETOOTH_GRUB_CFG:-/boot/grub/grub.cfg}"
   local menu_line menu_id
 
   [ -r "$grub_cfg" ] || {
@@ -53,8 +53,8 @@ find_bluetooth_kernel_menu_id() {
 # backup_grub_default_config — create a timestamped backup before touching
 # one-time boot state. An identical existing backup is reused for idempotence.
 backup_grub_default_config() {
-  local config="${BLUETOOTH_GRUB_CONFIG:-/etc/default/grub}"
-  local backup_dir="${BLUETOOTH_GRUB_BACKUP_DIR:-$(dirname "$config")}"
+  local config="${LIS_BLUETOOTH_GRUB_CONFIG:-/etc/default/grub}"
+  local backup_dir="${LIS_BLUETOOTH_GRUB_BACKUP_DIR:-$(dirname "$config")}"
   local existing stamp backup suffix=0
 
   if [ ! -f "$config" ]; then
@@ -86,7 +86,7 @@ backup_grub_default_config() {
 # bluetooth_kernel_boot_configured — report whether the requested one-time
 # next boot is already present in grubenv.
 bluetooth_kernel_boot_configured() {
-  local grub_env="${BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
+  local grub_env="${LIS_BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
   local menu_id
 
   need_cmd grub-editenv || return 1
@@ -104,16 +104,16 @@ bluetooth_kernel_boot_configured() {
 # Returns: zero on success, live media or privilege deferral, non-zero on failure.
 configure_bluetooth_kernel_boot() {
   printf 'parameters=none\n' >&2
-  local menu_id grub_env="${BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
+  local menu_id grub_env="${LIS_BLUETOOTH_GRUB_ENV:-/boot/grub/grubenv}"
 
   if ! is_root; then
-    note_sudo_required "configure Bluetooth kernel boot fix (back up ${BLUETOOTH_GRUB_CONFIG}, grub-reboot)"
+    note_sudo_required "configure Bluetooth kernel boot fix (back up ${LIS_BLUETOOTH_GRUB_CONFIG}, grub-reboot)"
     printf '0\n' >&2
     return 0
   fi
 
   # Casper boots from the ISO, so there is no installed next-boot entry.
-  if [[ "$BLUETOOTH_GRUB_CFG" == /boot/grub/grub.cfg && ! -e "$BLUETOOTH_GRUB_CFG" &&
+  if [[ "$LIS_BLUETOOTH_GRUB_CFG" == /boot/grub/grub.cfg && ! -e "$LIS_BLUETOOTH_GRUB_CFG" &&
         -f /cdrom/casper/filesystem.size && $(findmnt -no FSTYPE /) == overlay &&
         $(findmnt -no FSTYPE /rofs) == squashfs ]]; then
     msg "Skipping Bluetooth kernel selection on Ubuntu live media (no installed GRUB menu)"

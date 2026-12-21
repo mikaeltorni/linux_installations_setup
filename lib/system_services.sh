@@ -14,8 +14,8 @@ ensure_github_login() {
     run_as_target gh auth setup-git || true
     return
   fi
-  if [[ "${INSTALLER_REQUIRE_GITHUB_LOGIN:-0}" != "1" ]] && ! [ -t 0 ]; then
-    msg "Skipping interactive GitHub login (no TTY). Set INSTALLER_REQUIRE_GITHUB_LOGIN=1 to force login."
+  if [[ "${LIS_INSTALLER_REQUIRE_GITHUB_LOGIN:-0}" != "1" ]] && ! [ -t 0 ]; then
+    msg "Skipping interactive GitHub login (no TTY). Set LIS_INSTALLER_REQUIRE_GITHUB_LOGIN=1 to force login."
     return 0
   fi
   cat <<EOF

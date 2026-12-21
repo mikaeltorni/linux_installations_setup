@@ -30,7 +30,7 @@ need_cmd() { return 1; }
 grep -q 'NODESOURCE_GPG_FINGERPRINT="6F71F525282841EEDAF851B42F59B5F99B1BE0B4"' "$ROOT/lib/nodejs_installer.sh"
 
 # run_install_case - Run install_nodejs_22 with mocked curl/gpg/apt inside an
-# isolated NODESOURCE_APT_DIR. The gpg mock reports fingerprint $1 for
+# isolated LIS_NODESOURCE_APT_DIR. The gpg mock reports fingerprint $1 for
 # --show-keys. Sets RC (install_nodejs_22's exit status) and CASE_DIR.
 # Parameters: $1 - fingerprint to emit from the mocked gpg --show-keys.
 # Returns: zero; inspect RC, CASE_DIR, APT_CALLS and calls afterwards.
@@ -40,7 +40,7 @@ APT_CALLS=()
 run_install_case() {
   local mock_fpr="$1"
   CASE_DIR="$(mktemp -d)"
-  NODESOURCE_APT_DIR="$CASE_DIR"
+  LIS_NODESOURCE_APT_DIR="$CASE_DIR"
   APT_CALLS=()
   APT_INSTALLED=0
   apt() { APT_CALLS+=("apt:$1"); return 0; }

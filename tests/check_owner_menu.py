@@ -85,7 +85,7 @@ if [[ "$name" == gsettings ]]; then
 fi
 if [[ "$name" == systemctl ]]; then
  while [[ "${1:-}" == --* ]]; do shift; done
- case "${1:-}" in is-active|is-enabled|status|show|list-unit-files|list-units) exit 1 ;; esac
+ case "${1:-}" in is-active|is-enabled|status|show|show-environment|list-unit-files|list-units) exit 1 ;; esac
 fi
 if [[ "$name" == gnome-extensions ]]; then
  case "${1:-}" in info|list) exit 1 ;; esac

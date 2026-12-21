@@ -117,11 +117,11 @@ uninstall_etcher() {
 }
 uninstall_smartgit() {
   lis_require_root "remove SmartGit" || return 0
-  msg "Removing SmartGit ${SMARTGIT_VERSION}"
-  rm -f -- "$SMARTGIT_DESKTOP_FILE" "$SMARTGIT_LAUNCHER" "$(smartgit_current_dir)"
+  msg "Removing SmartGit ${LIS_SMARTGIT_VERSION}"
+  rm -f -- "$LIS_SMARTGIT_DESKTOP_FILE" "$LIS_SMARTGIT_LAUNCHER" "$(smartgit_current_dir)"
   rm -rf -- "$(smartgit_install_dir)"
   if command -v update-desktop-database >/dev/null 2>&1; then
-    update-desktop-database "$(dirname "$SMARTGIT_DESKTOP_FILE")" >/dev/null 2>&1 || \
+    update-desktop-database "$(dirname "$LIS_SMARTGIT_DESKTOP_FILE")" >/dev/null 2>&1 || \
       log "warn" "Could not refresh the desktop application database after SmartGit removal."
   fi
 }

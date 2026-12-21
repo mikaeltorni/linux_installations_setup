@@ -22,8 +22,8 @@ RUNTIME_DIR="/run/user/${TARGET_UID}"
 DISPLAY_VAL="${DISPLAY:-:0}"
 USER_BUS="unix:path=${RUNTIME_DIR}/bus"
 
-ETCHER_VERSION="${ETCHER_VERSION:-latest}"
-BLUETOOTH_KERNEL_VERSION="${BLUETOOTH_KERNEL_VERSION:-6.17.0-40-generic}"
+LIS_ETCHER_VERSION="${LIS_ETCHER_VERSION:-latest}"
+LIS_BLUETOOTH_KERNEL_VERSION="${LIS_BLUETOOTH_KERNEL_VERSION:-6.17.0-40-generic}"
 
 source "$SCRIPT_DIR/lib/logging.sh"
 
@@ -32,6 +32,48 @@ source "$SCRIPT_DIR/lib/logging.sh"
 # packaged copy for standalone use without sibling downloads.
 source "$SCRIPT_DIR/.installer-support/bootstrap.sh"
 isc_load_helpers
+
+# "Variable already exists" notification. The framework's installer_helpers.sh
+# provides isc_env_var_notice; use it when the vendored support package already
+# carries it, otherwise fall back to a local copy so the notice works until the
+# support package is regenerated from linux_installation_scripts_functions.
+if ! declare -F isc_env_var_notice >/dev/null 2>&1; then
+  # isc_env_var_notice - local fallback mirroring the framework helper.
+  #   Args: $1 - variable name; $2 - "overwrite" (default) or "keep".
+  #   Checks the current environment, ~/.bashrc, ~/.profile, ~/.zshrc,
+  #   /etc/environment, systemctl --user show-environment, and
+  #   ~/.config/environment.d/*.conf. Returns 0 when a definition was found.
+  isc_env_var_notice() {
+    local var="${1:?isc_env_var_notice: variable name required}"
+    local action="${2:-overwrite}"
+    local home="${HOME:-${TARGET_HOME:-}}"
+    local found=0 f value
+    # "Current environment" means an exported variable, so script-local
+    # defaults assigned by the installer itself do not trigger the notice.
+    if [[ -n "${!var+x}" ]] && case "$(declare -p "$var" 2>/dev/null)" in "declare -x"*) true;; *) false;; esac; then
+      printf 'Notice: %s already exists in the current environment (current value: %s) - the installer will %s it\n' \
+        "$var" "${!var}" "$action"
+      found=1
+    fi
+    for f in "$home/.bashrc" "$home/.profile" "$home/.zshrc" /etc/environment "$home/.config/environment.d/"*.conf; do
+      [[ -r "$f" ]] || continue
+      if grep -qE "^[[:space:]]*(export[[:space:]]+)?${var}=" "$f" 2>/dev/null; then
+        value="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${var}=" "$f" 2>/dev/null | tail -n1 | sed -E 's/^[^=]*=//; s/^["'\'']//; s/["'\'']$//')"
+        printf 'Notice: %s already exists in %s (current value: %s) - the installer will %s it\n' \
+          "$var" "$f" "$value" "$action"
+        found=1
+      fi
+    done
+    if command -v systemctl >/dev/null 2>&1 \
+      && systemctl --user show-environment 2>/dev/null | grep -qE "^${var}="; then
+      value="$(systemctl --user show-environment 2>/dev/null | grep -E "^${var}=" | tail -n1 | cut -d= -f2-)"
+      printf 'Notice: %s already exists in the systemd user environment (current value: %s) - the installer will %s it\n' \
+        "$var" "$value" "$action"
+      found=1
+    fi
+    return $((1 - found))
+  }
+fi
 
 source "$SCRIPT_DIR/lib/hardware.sh"
 source "$SCRIPT_DIR/lib/apt_helpers.sh"
@@ -146,14 +188,14 @@ source "$SCRIPT_DIR/installer/components.sh"
 
 INSTALLER_NO_REBOOT="${INSTALLER_NO_REBOOT:-0}"
 
-# Apply the accepted plan or the retained legacy FEATURES selection.
+# Apply the accepted plan or the retained legacy LIS_FEATURES selection.
 # Parameters: $@ - already validated installer arguments. Returns: selected operation status.
 main_inner() {
   printf 'arguments=%s\n' "$*" >&2
   msg "=== Linux Installation Setup ==="
   
   # Feature-specific installation support (--features=feature1,feature2,...)
-  SELECTED_FEATURES="${FEATURES:-}"
+  SELECTED_FEATURES="${LIS_FEATURES:-}"
   
   if [[ "${_LIS_PLAN_READY:-0}" == 1 ]]; then
     _isc_apply_plan "$ISC_ARGUMENT_ORIGIN"
@@ -206,7 +248,7 @@ main_inner() {
 # Parameters: $@ - already parsed installer arguments. Returns: zero on completion or cancellation.
 run_and_log_with_reboot() {
   printf 'arguments=%s\n' "$*" >&2
-  if [[ -z "${FEATURES:-}" ]]; then
+  if [[ -z "${LIS_FEATURES:-}" ]]; then
     isc_plan_install
     case "$ISC_PLAN_ACTION" in
       cancel) printf '0\n' >&2; return 0 ;;
@@ -224,7 +266,27 @@ run_and_log_with_reboot() {
   log_dir="$SCRIPT_DIR/.log"
   mkdir -p "$log_dir"
   log_file="$log_dir/linux_installations_setup-$ts.log"
-  
+
+  # The plan is accepted and about to be applied: before writing/applying its
+  # values, notify when an owned environment variable already exists in the
+  # system (current environment, shell rc files, /etc/environment, systemd
+  # user environment, env files).
+  for _lis_env_var in \
+    LIS_ETCHER_VERSION LIS_BLUETOOTH_KERNEL_VERSION LIS_BLUETOOTH_GRUB_CONFIG \
+    LIS_BLUETOOTH_GRUB_CFG LIS_BLUETOOTH_GRUB_ENV LIS_BLUETOOTH_GRUB_BACKUP_DIR \
+    LIS_NVIDIA_DRIVER_PACKAGE LIS_NVIDIA_APT_CONFIG_DIR LIS_ALBERT_OBS_SERIES \
+    LIS_ALBERT_APT_DIR LIS_APP_APT_DIR LIS_SMARTGIT_VERSION \
+    LIS_SMARTGIT_ARCHIVE_URL LIS_SMARTGIT_ARCHIVE_SHA256 \
+    LIS_SMARTGIT_INSTALL_ROOT LIS_SMARTGIT_DESKTOP_FILE LIS_SMARTGIT_LAUNCHER \
+    LIS_NODEJS_MAJOR LIS_NODESOURCE_APT_DIR LIS_SYSCTL_D \
+    LIS_INOTIFY_MAX_USER_INSTANCES LIS_INOTIFY_MAX_USER_WATCHES \
+    LIS_INOTIFY_MAX_QUEUED_EVENTS LIS_INSTALLER_LOG_LEVEL \
+    LIS_INSTALLER_PRODUCTION LIS_INSTALLER_REQUIRE_GITHUB_LOGIN \
+    LIS_FEATURES INSTALLER_NO_REBOOT; do
+    isc_env_var_notice "$_lis_env_var" overwrite || true
+  done
+  unset _lis_env_var
+
   main_inner "$@" 2>&1 | tee "$log_file"
   msg "All done. Log file written to: $log_file"
   

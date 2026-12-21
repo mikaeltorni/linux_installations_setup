@@ -9,11 +9,11 @@ PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
 FIXTURE_DIR="$(mktemp -d)"
 trap 'rm -rf -- "$FIXTURE_DIR"' EXIT
 
-export BLUETOOTH_KERNEL_VERSION="6.17.0-40-generic"
-export BLUETOOTH_GRUB_CONFIG="$FIXTURE_DIR/grub"
-export BLUETOOTH_GRUB_CFG="$FIXTURE_DIR/grub.cfg"
-export BLUETOOTH_GRUB_ENV="$FIXTURE_DIR/grubenv"
-export BLUETOOTH_GRUB_BACKUP_DIR="$FIXTURE_DIR"
+export LIS_BLUETOOTH_KERNEL_VERSION="6.17.0-40-generic"
+export LIS_BLUETOOTH_GRUB_CONFIG="$FIXTURE_DIR/grub"
+export LIS_BLUETOOTH_GRUB_CFG="$FIXTURE_DIR/grub.cfg"
+export LIS_BLUETOOTH_GRUB_ENV="$FIXTURE_DIR/grubenv"
+export LIS_BLUETOOTH_GRUB_BACKUP_DIR="$FIXTURE_DIR"
 
 msg() { :; }
 log() { :; }
@@ -25,11 +25,11 @@ source "$PROJECT_DIR/lib/bluetooth.sh"
 # the GRUB fixture writes proceed (the sandbox test user is not root).
 is_root() { return 0; }
 
-printf '%s\n' 'GRUB_DEFAULT=0' > "$BLUETOOTH_GRUB_CONFIG"
+printf '%s\n' 'GRUB_DEFAULT=0' > "$LIS_BLUETOOTH_GRUB_CONFIG"
 printf '%s\n' \
   "menuentry 'Ubuntu, with Linux 6.17.0-40-generic' --class ubuntu \$menuentry_id_option 'gnulinux-6.17.0-40-generic-advanced-test' {" \
-  > "$BLUETOOTH_GRUB_CFG"
-: > "$BLUETOOTH_GRUB_ENV"
+  > "$LIS_BLUETOOTH_GRUB_CFG"
+: > "$LIS_BLUETOOTH_GRUB_ENV"
 
 grub-editenv() {
   case "${2:-}" in
@@ -39,7 +39,7 @@ grub-editenv() {
 }
 
 grub-reboot() {
-  printf 'next_entry=%s\n' "$1" > "$BLUETOOTH_GRUB_ENV"
+  printf 'next_entry=%s\n' "$1" > "$LIS_BLUETOOTH_GRUB_ENV"
 }
 
 run_tests() {
@@ -69,13 +69,13 @@ run_tests() {
     local backup_count
     backup_count="$(find "$FIXTURE_DIR" -maxdepth 1 -type f -name 'grub.backup.*' | wc -l)"
     [ "$backup_count" -eq 1 ]
-    cmp -s "$BLUETOOTH_GRUB_CONFIG" "$(find "$FIXTURE_DIR" -maxdepth 1 -type f -name 'grub.backup.*' -print -quit)"
+    cmp -s "$LIS_BLUETOOTH_GRUB_CONFIG" "$(find "$FIXTURE_DIR" -maxdepth 1 -type f -name 'grub.backup.*' -print -quit)"
   }
 
   selects_next_boot_without_rebooting() {
     configure_bluetooth_kernel_boot
-    [ "$(sed -n 's/^next_entry=//p' "$BLUETOOTH_GRUB_ENV")" = "gnulinux-6.17.0-40-generic-advanced-test" ]
-    [ -f "$BLUETOOTH_GRUB_CONFIG" ]
+    [ "$(sed -n 's/^next_entry=//p' "$LIS_BLUETOOTH_GRUB_ENV")" = "gnulinux-6.17.0-40-generic-advanced-test" ]
+    [ -f "$LIS_BLUETOOTH_GRUB_CONFIG" ]
     bluetooth_kernel_boot_configured
   }
 
@@ -84,9 +84,9 @@ run_tests() {
       is_root() { return 1; }
       SUDO_NOTES=()
       note_sudo_required() { SUDO_NOTES+=("$1"); }
-      before="$(cat "$BLUETOOTH_GRUB_ENV" 2>/dev/null || true)"
+      before="$(cat "$LIS_BLUETOOTH_GRUB_ENV" 2>/dev/null || true)"
       configure_bluetooth_kernel_boot
-      after="$(cat "$BLUETOOTH_GRUB_ENV" 2>/dev/null || true)"
+      after="$(cat "$LIS_BLUETOOTH_GRUB_ENV" 2>/dev/null || true)"
       [ "$before" = "$after" ] || exit 1
       [ "${#SUDO_NOTES[@]}" -eq 1 ] || exit 1
       case "${SUDO_NOTES[0]}" in *"grub-reboot"*) ;; *) exit 1 ;; esac

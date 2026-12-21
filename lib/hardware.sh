@@ -18,8 +18,8 @@ choose_nvidia_driver_package() {
     ubuntu-drivers devices 2>/dev/null |
       awk '/^driver[[:space:]]*:.*recommended/ {print $3; exit}' || true
   )"
-  if [ -n "${NVIDIA_DRIVER_PACKAGE:-}" ]; then
-    printf '%s\n' "$NVIDIA_DRIVER_PACKAGE"
+  if [ -n "${LIS_NVIDIA_DRIVER_PACKAGE:-}" ]; then
+    printf '%s\n' "$LIS_NVIDIA_DRIVER_PACKAGE"
   elif [ -n "$recommended_driver" ]; then
     printf '%s\n' "$recommended_driver"
   else
