@@ -8,10 +8,12 @@
 #   - install_smartgit(): Download and install the pinned official SmartGit archive.
 #   - install_gh_cli(): Add the fingerprint-pinned GitHub CLI APT repo and
 #     install gh.
+#   - lib/apt_signing_key.sh: Pinned APT signing-key verification and install.
 #   - lib/albert_installer.sh: Albert repository detection and installation.
 #   - lib/snap_installer.sh: Snap application installation.
 
 _APP_INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$_APP_INSTALLER_DIR/apt_signing_key.sh"
 source "$_APP_INSTALLER_DIR/albert_installer.sh"
 source "$_APP_INSTALLER_DIR/snap_installer.sh"
 unset _APP_INSTALLER_DIR
@@ -35,20 +37,6 @@ GOOGLE_CHROME_SIGNING_KEY_URL="https://dl.google.com/linux/linux_signing_key.pub
 # Deliberately a plain constant, NOT an env override: the fingerprint pin must
 # fail closed and never be silently overridable to empty.
 GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT="EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"
-
-# gpg_key_file_fingerprint - Print the primary key fingerprint of a key file
-# (ASCII-armored or binary keyring), normalized to upper case. Prints an empty
-# line when the key cannot be read or parsed so callers fail closed.
-# Parameters: $1 - path to the downloaded key file.
-# Returns: zero with the fingerprint (possibly empty) on stdout.
-gpg_key_file_fingerprint() {
-  printf 'parameters=%s\n' "${1:-}" >&2
-  local fpr=""
-  if [ -n "${1:-}" ] && [ -r "$1" ]; then
-    fpr="$(gpg --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }' || true)"
-  fi
-  printf '%s\n' "${fpr^^}"
-}
 
 # SmartGit is distributed as an official Linux archive rather than an Ubuntu
 # repository. Keep the release URL and SHA-256 together so clean installs are
@@ -291,34 +279,11 @@ install_google_chrome() {
   local apt_dir="$LIS_APP_APT_DIR"
   local keyring="$apt_dir/keyrings/google-chrome.gpg"
   local source_list="$apt_dir/sources.list.d/google-chrome.list"
-  local tmp_key tmp_dearmored fpr
-  tmp_key="$(mktemp)"
-  tmp_dearmored="$(mktemp)"
-  if ! install -m 0755 -d "$apt_dir/keyrings" "$apt_dir/sources.list.d"; then
-    log "error" "Could not create APT keyring/source directories under $apt_dir; skipping Chrome installation."
-    rm -f -- "$tmp_key" "$tmp_dearmored"
+  if ! install_pinned_apt_key "Google signing key" "$GOOGLE_CHROME_SIGNING_KEY_URL" \
+      "$GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT" "$apt_dir" "$keyring"; then
+    log "error" "Skipping Chrome installation."
     return 0
   fi
-  if ! curl -fsSL "$GOOGLE_CHROME_SIGNING_KEY_URL" -o "$tmp_key"; then
-    log "error" "Failed to download Google signing key; skipping Chrome installation."
-    rm -f -- "$tmp_key" "$tmp_dearmored"
-    return 0
-  fi
-  fpr="$(gpg_key_file_fingerprint "$tmp_key")"
-  if [ -z "$fpr" ] || [ "$fpr" != "$GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT" ]; then
-    log "error" "Google signing key fingerprint mismatch: expected ${GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT}, got '${fpr:-<unreadable>}'; refusing to trust the key. Skipping Chrome installation."
-    rm -f -- "$tmp_key" "$tmp_dearmored"
-    return 0
-  fi
-  log "info" "Google signing key fingerprint verified (${fpr})"
-  if ! gpg --dearmor <"$tmp_key" >"$tmp_dearmored"; then
-    log "error" "Failed to dearmor the verified Google signing key; skipping Chrome installation."
-    rm -f -- "$tmp_key" "$tmp_dearmored"
-    return 0
-  fi
-  chmod 0644 "$tmp_dearmored"
-  mv -f "$tmp_dearmored" "$keyring"
-  rm -f -- "$tmp_key"
   echo "deb [arch=$(dpkg --print-architecture) signed-by=$keyring] https://dl.google.com/linux/chrome/deb/ stable main" > "$source_list"
   if ! apt update -y; then
     log "error" "apt update failed while adding Google Chrome repository."
@@ -481,28 +446,21 @@ install_gh_cli() {
   local keyring="$GH_CLI_APT_KEYRING"
   local tmp_keyring="${keyring}.tmp"
   local source_list="$GH_CLI_APT_SOURCE"
-  local fpr=""
   install -m 0755 -d "$apt_dir/keyrings" "$apt_dir/sources.list.d"
   log "info" "Downloading GitHub CLI apt keyring to ${keyring}"
-  if curl -fsSL "$GH_CLI_ARCHIVE_KEYRING_URL" -o "$tmp_keyring"; then
-    fpr="$(gpg_key_file_fingerprint "$tmp_keyring")"
-    if [ -z "$fpr" ] || [ "$fpr" != "$GH_CLI_ARCHIVE_KEY_FINGERPRINT" ]; then
-      log "error" "GitHub CLI keyring fingerprint mismatch: expected ${GH_CLI_ARCHIVE_KEY_FINGERPRINT}, got '${fpr:-<unreadable>}'; refusing to trust the key. Falling back to the Ubuntu gh package."
-      rm -f -- "$tmp_keyring"
-    else
-      log "info" "GitHub CLI keyring fingerprint verified (${fpr})"
-      chmod 0644 "$tmp_keyring"
-      mv "$tmp_keyring" "$keyring"
-      echo "deb [arch=$(dpkg --print-architecture) signed-by=${keyring}] https://cli.github.com/packages stable main" > "$source_list"
-      if ! apt update -y; then
-        log "error" "apt update failed after adding GitHub CLI repo; removing that source and falling back to Ubuntu gh package."
-        rm -f "$source_list" "$keyring" "$tmp_keyring"
-        apt update -y || log "warn" "apt update still failed after removing GitHub CLI repo; attempting gh install from existing package indexes."
-      fi
+  # The published keyring is already binary, so it is installed as downloaded.
+  if fetch_pinned_apt_key "GitHub CLI keyring" "$GH_CLI_ARCHIVE_KEYRING_URL" \
+      "$GH_CLI_ARCHIVE_KEY_FINGERPRINT" "$tmp_keyring"; then
+    chmod 0644 "$tmp_keyring"
+    mv "$tmp_keyring" "$keyring"
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=${keyring}] https://cli.github.com/packages stable main" > "$source_list"
+    if ! apt update -y; then
+      log "error" "apt update failed after adding GitHub CLI repo; removing that source and falling back to Ubuntu gh package."
+      rm -f "$source_list" "$keyring" "$tmp_keyring"
+      apt update -y || log "warn" "apt update still failed after removing GitHub CLI repo; attempting gh install from existing package indexes."
     fi
   else
-    log "error" "Failed to download GitHub CLI apt keyring from $GH_CLI_ARCHIVE_KEYRING_URL; falling back to the Ubuntu gh package."
-    rm -f -- "$tmp_keyring"
+    log "error" "Falling back to the Ubuntu gh package."
   fi
   apt install -y gh
 }

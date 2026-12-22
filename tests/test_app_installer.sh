@@ -14,6 +14,7 @@ set -euo pipefail
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
 APP_INSTALLER="$PROJECT_DIR/lib/app_installer.sh"
+APT_SIGNING_KEY="$PROJECT_DIR/lib/apt_signing_key.sh"
 LIFECYCLE="$PROJECT_DIR/lib/lifecycle.sh"
 
 run_tests() {
@@ -107,9 +108,9 @@ run_etcher_pin_checks() {
 run_chrome_pin_checks() {
   check "Chrome signing key fingerprint is pinned as a plain constant" grep -q 'GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT="EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796"' "$APP_INSTALLER"
   check "Chrome fingerprint pin is not env-overridable" bash -c "! grep -qE ':\\s*\"\\$\\{GOOGLE_CHROME_SIGNING_KEY_FINGERPRINT' '$APP_INSTALLER'"
-  check "Chrome key fingerprint is read via gpg --show-keys" grep -q 'gpg --show-keys --with-colons' "$APP_INSTALLER"
-  check "Chrome keyring is installed atomically after verification" grep -q 'mv -f "$tmp_dearmored" "$keyring"' "$APP_INSTALLER"
-  check "Chrome refuses an untrusted signing key" grep -q 'refusing to trust the key' "$APP_INSTALLER"
+  check "Chrome key fingerprint is read via gpg --show-keys" grep -q 'gpg --show-keys --with-colons' "$APT_SIGNING_KEY"
+  check "Chrome keyring is installed atomically after verification" grep -q 'mv -f "$tmp_dearmored" "$keyring"' "$APT_SIGNING_KEY"
+  check "Chrome refuses an untrusted signing key" grep -q 'refusing to trust the key' "$APT_SIGNING_KEY"
 }
 
 # run_gh_key_pin_checks - Check the GitHub CLI keyring fingerprint pin and the
@@ -119,8 +120,8 @@ run_chrome_pin_checks() {
 run_gh_key_pin_checks() {
   check "gh keyring fingerprint is pinned as a plain constant" grep -q 'GH_CLI_ARCHIVE_KEY_FINGERPRINT="2C6106201985B60E6C7AC87323F3D4EA75716059"' "$APP_INSTALLER"
   check "gh fingerprint pin is not env-overridable" bash -c "! grep -qE ':\\s*\"\\$\\{GH_CLI_ARCHIVE_KEY_FINGERPRINT' '$APP_INSTALLER'"
-  check "gh keyring fingerprint is verified before install" grep -q 'gpg_key_file_fingerprint "$tmp_keyring"' "$APP_INSTALLER"
-  check "gh refuses an untrusted keyring and falls back" grep -q 'refusing to trust the key. Falling back to the Ubuntu gh package.' "$APP_INSTALLER"
+  check "gh keyring fingerprint is verified before install" grep -q 'fetch_pinned_apt_key "GitHub CLI keyring"' "$APP_INSTALLER"
+  check "gh refuses an untrusted keyring and falls back" grep -q 'Falling back to the Ubuntu gh package.' "$APP_INSTALLER"
 }
 
 # run_installer_behavior_checks - Drive the real installers against mocked
