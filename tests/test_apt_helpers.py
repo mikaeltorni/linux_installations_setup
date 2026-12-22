@@ -1,23 +1,13 @@
 #!/usr/bin/env python3
 """Tests for apt helper logic — simulation only, no system changes."""
 
-import subprocess
 import sys
 from pathlib import Path
 
+from bash_runner import run_bash
+
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-
-
-def run_bash(script: str) -> subprocess.CompletedProcess[str]:
-    """Run a bash snippet from the project root."""
-    return subprocess.run(
-        ["bash", "-c", script],
-        cwd=ROOT_DIR,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
 
 
 def test_detect_albert_obs_series_noble():
