@@ -1,22 +1,7 @@
 #!/usr/bin/env python3
 """Characterization tests for Snap application installation."""
 
-import subprocess
-from pathlib import Path
-
-
-ROOT_DIR = Path(__file__).resolve().parent.parent
-
-
-def run_bash(script: str) -> subprocess.CompletedProcess[str]:
-    """Run a Bash snippet from the project root."""
-    return subprocess.run(
-        ["bash", "-c", script],
-        cwd=ROOT_DIR,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+from bash_runner import run_bash
 
 
 def snap_script(body: str) -> str:
