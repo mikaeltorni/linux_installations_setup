@@ -97,20 +97,6 @@ configure_albert_applications_plugin() {
 ALBERT_OBS_KEY_FINGERPRINT="A4B83CD05FDF5C5178482D4A1488EB46E192A257"
 ALBERT_OBS_REPO_BASE="https://download.opensuse.org/repositories/home:/manuelschneid3r"
 
-# albert_obs_key_fingerprint - Print the primary key fingerprint of a
-# downloaded Release.key file, normalized to upper case. Prints an empty line
-# when the key cannot be read or parsed so callers fail closed.
-# Parameters: $1 - path to the downloaded (ASCII-armored) Release.key.
-# Returns: zero with the fingerprint (possibly empty) on stdout.
-albert_obs_key_fingerprint() {
-  printf 'parameters=%s\n' "${1:-}" >&2
-  local fpr=""
-  if [ -n "${1:-}" ] && [ -r "$1" ]; then
-    fpr="$(gpg --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }' || true)"
-  fi
-  printf '%s\n' "${fpr^^}"
-}
-
 # Install Albert using the Ubuntu OBS repository and configure its Applications provider.
 # The repository Release.key is downloaded, verified against the pinned
 # ALBERT_OBS_KEY_FINGERPRINT, dearmored into /etc/apt/keyrings (never the legacy
@@ -134,38 +120,12 @@ install_albert() {
   # Reconfigure when the source list is missing OR the scoped keyring is
   # missing/empty (also repairs legacy trusted.gpg.d-only installs).
   if [ ! -f "$source_file" ] || [ ! -s "$key_file" ]; then
-    local tmp_key tmp_dearmored fpr
-    tmp_key="$(mktemp)"
-    tmp_dearmored="$(mktemp)"
-    if ! curl -fsSL "${ALBERT_OBS_REPO_BASE}/${series}/Release.key" -o "$tmp_key"; then
-      log "error" "Failed to download the Albert OBS Release.key (${series}); skipping Albert install."
-      rm -f -- "$tmp_key" "$tmp_dearmored"
+    if ! install_pinned_apt_key "Albert OBS Release.key" "${ALBERT_OBS_REPO_BASE}/${series}/Release.key" \
+        "$ALBERT_OBS_KEY_FINGERPRINT" "$apt_dir" "$key_file"; then
+      log "error" "Skipping Albert install."
       printf '0\n' >&2
       return 0
     fi
-    fpr="$(albert_obs_key_fingerprint "$tmp_key")"
-    if [ -z "$fpr" ] || [ "$fpr" != "$ALBERT_OBS_KEY_FINGERPRINT" ]; then
-      log "error" "Albert OBS Release.key fingerprint mismatch: expected ${ALBERT_OBS_KEY_FINGERPRINT}, got '${fpr:-<unreadable>}'; refusing to trust the key. Skipping Albert install."
-      rm -f -- "$tmp_key" "$tmp_dearmored"
-      printf '0\n' >&2
-      return 0
-    fi
-    log "info" "Albert OBS Release.key fingerprint verified (${fpr})"
-    if ! install -m 0755 -d "$apt_dir/keyrings" "$apt_dir/sources.list.d"; then
-      log "error" "Could not create APT keyring/source directories under ${apt_dir}; skipping Albert install."
-      rm -f -- "$tmp_key" "$tmp_dearmored"
-      printf '0\n' >&2
-      return 0
-    fi
-    if ! gpg --dearmor <"$tmp_key" >"$tmp_dearmored"; then
-      log "error" "Failed to dearmor the verified Albert OBS Release.key; skipping Albert install."
-      rm -f -- "$tmp_key" "$tmp_dearmored"
-      printf '0\n' >&2
-      return 0
-    fi
-    chmod 0644 "$tmp_dearmored"
-    mv -f "$tmp_dearmored" "$key_file"
-    rm -f -- "$tmp_key"
     # Scope the key to this repository only via signed-by; never install the
     # key into the legacy trusted.gpg.d (which apt trusts for every repository).
     echo "deb [signed-by=${key_file}] ${ALBERT_OBS_REPO_BASE}/${series}/ /" > "$source_file"

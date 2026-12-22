@@ -175,6 +175,8 @@ python3 -m py_compile tests/*.py
 - `lib/apt_packages.sh`: APT cache management and selectable package groups,
   including GParted and the opt-in essential hardware support group
 - `lib/app_installer.sh`: Chrome, Etcher, SmartGit, and GitHub CLI installation
+- `lib/apt_signing_key.sh`: pinned APT signing-key download, verification, and
+  keyring installation shared by Chrome, GitHub CLI, Albert, and Node.js
 - `lib/albert_installer.sh`: Albert OBS series detection, installation, and autostart
 - `lib/snap_installer.sh`: Snap application installation
 - `lib/hardware.sh`: NVIDIA detection, driver selection, update policy, NVML

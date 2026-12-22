@@ -6,6 +6,10 @@
 # fingerprint below, dearmored into /etc/apt/keyrings, and the APT source is
 # written directly with signed-by scoping.
 
+_NODEJS_INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$_NODEJS_INSTALLER_DIR/apt_signing_key.sh"
+unset _NODEJS_INSTALLER_DIR
+
 LIS_NODEJS_MAJOR="${LIS_NODEJS_MAJOR:-22}"
 : "${LIS_NODESOURCE_APT_DIR:=/etc/apt}"
 NODESOURCE_KEY_URL="https://deb.nodesource.com/gpgkey/nodesource.gpg.key"
@@ -14,20 +18,6 @@ NODESOURCE_KEY_URL="https://deb.nodesource.com/gpgkey/nodesource.gpg.key"
 # Deliberately a plain constant, NOT an env override: the fingerprint pin must
 # fail closed and never be silently overridable to empty.
 NODESOURCE_GPG_FINGERPRINT="6F71F525282841EEDAF851B42F59B5F99B1BE0B4"
-
-# nodesource_key_fingerprint - Print the primary key fingerprint of a
-# downloaded NodeSource key file, normalized to upper case. Prints an empty
-# line when the key cannot be read or parsed so callers fail closed.
-# Parameters: $1 - path to the downloaded key file.
-# Returns: zero with the fingerprint (possibly empty) on stdout.
-nodesource_key_fingerprint() {
-  printf 'parameters=%s\n' "${1:-}" >&2
-  local fpr=""
-  if [ -n "${1:-}" ] && [ -r "$1" ]; then
-    fpr="$(gpg --show-keys --with-colons "$1" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }' || true)"
-  fi
-  printf '%s\n' "${fpr^^}"
-}
 
 # nodejs_major_version - Print the installed Node.js major version, or 0 when
 # Node.js is unavailable or reports an unexpected version string.
@@ -73,41 +63,13 @@ install_nodejs_22() {
   msg "Installing Node.js 22 and npm from NodeSource"
   apt_install ca-certificates curl gnupg
 
-  local raw_key key_tmp fpr keyring list_file
   local keyring="${LIS_NODESOURCE_APT_DIR}/keyrings/nodesource.gpg"
   local list_file="${LIS_NODESOURCE_APT_DIR}/sources.list.d/nodesource.list"
-  raw_key="$(mktemp)"
-  key_tmp="$(mktemp)"
-  if ! curl -fsSL --max-time 300 "$NODESOURCE_KEY_URL" -o "$raw_key"; then
-    rm -f -- "$raw_key" "$key_tmp"
-    log "error" "Failed to download the NodeSource signing key from $NODESOURCE_KEY_URL"
+  if ! install_pinned_apt_key "NodeSource signing key" "$NODESOURCE_KEY_URL" \
+      "$NODESOURCE_GPG_FINGERPRINT" "$LIS_NODESOURCE_APT_DIR" "$keyring" --max-time 300; then
     printf '1\n' >&2
     return 1
   fi
-  fpr="$(nodesource_key_fingerprint "$raw_key")"
-  if [ -z "$fpr" ] || [ "$fpr" != "$NODESOURCE_GPG_FINGERPRINT" ]; then
-    log "error" "NodeSource signing key fingerprint mismatch: expected ${NODESOURCE_GPG_FINGERPRINT}, got '${fpr:-<unreadable>}'; refusing to trust the key"
-    rm -f -- "$raw_key" "$key_tmp"
-    printf '1\n' >&2
-    return 1
-  fi
-  log "info" "NodeSource signing key fingerprint verified (${fpr})"
-
-  if ! install -m 0755 -d "${LIS_NODESOURCE_APT_DIR}/keyrings" "${LIS_NODESOURCE_APT_DIR}/sources.list.d"; then
-    rm -f -- "$raw_key" "$key_tmp"
-    log "error" "Could not create NodeSource APT directories under ${LIS_NODESOURCE_APT_DIR}"
-    printf '1\n' >&2
-    return 1
-  fi
-  if ! gpg --dearmor <"$raw_key" >"$key_tmp"; then
-    rm -f -- "$raw_key" "$key_tmp"
-    log "error" "Failed to dearmor the verified NodeSource signing key"
-    printf '1\n' >&2
-    return 1
-  fi
-  chmod 0644 "$key_tmp"
-  mv -f "$key_tmp" "$keyring"
-  rm -f -- "$raw_key"
   echo "deb [arch=amd64 signed-by=${keyring}] https://deb.nodesource.com/node_${LIS_NODEJS_MAJOR}.x nodistro main" > "$list_file"
 
   log "info" "Configuring the NodeSource Node.js ${LIS_NODEJS_MAJOR} APT repository (no setup script executed)"
