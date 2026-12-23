@@ -1,0 +1,77 @@
+# Develop and test the Ubuntu package installer
+
+[Back to the Linux Installation Setup README](../README.md)
+
+## Tests
+
+The tests simulate helper behavior and do not install packages:
+
+```bash
+python3 tests/test_apt_helpers.py
+python3 tests/test_nvidia_updates.py
+for test_file in tests/*.sh; do
+  bash "$test_file"
+done
+```
+
+For syntax checks:
+
+```bash
+bash -n install.sh lib/*.sh tests/*.sh
+python3 -m py_compile tests/*.py
+```
+
+
+## Module Layout
+
+- `lib/apt_packages.sh`: APT cache management and selectable package groups,
+  including GParted and the opt-in essential hardware support group
+- `lib/app_installer.sh`: Chrome, Etcher, SmartGit, and GitHub CLI installation
+- `lib/apt_signing_key.sh`: pinned APT signing-key download, verification, and
+  keyring installation shared by Chrome, GitHub CLI, Albert, and Node.js
+- `lib/albert_installer.sh`: Albert OBS series detection, installation, and autostart
+- `lib/snap_installer.sh`: Snap application installation
+- `lib/hardware.sh`: NVIDIA detection, driver selection, update policy, NVML
+  health reporting, and service setup
+- `assets/apt/52nvidia-session-safety`: additive unattended-upgrade exclusions
+  for NVIDIA drivers, libraries, and versioned kernel-module packages
+- `lib/bluetooth.sh`: GRUB backup and one-time kernel selection for Bluetooth
+- `lib/inotify_limits.sh`: sysctl drop-in raising inotify instances/watches
+- `lib/apt_helpers.sh`: Compatibility entry that sources package and app installers
+- `lib/lifecycle.sh`: Detect/uninstall helpers for selectable applications
+- `lib/nodejs_installer.sh`: Node.js 22 runtime installation
+- `lib/system_services.sh`: GitHub CLI authentication
+- `lib/logging.sh`: Centralized Bash installer logging
+
+
+## Notes
+
+- Package and application installs are designed to be rerunnable.
+- APT update failures are logged and installation continues where possible.
+- GitHub authentication is skipped in non-interactive runs unless
+  `LIS_INSTALLER_REQUIRE_GITHUB_LOGIN=1`.
+- NVIDIA service enablement is best-effort because service names vary by
+  driver package and Ubuntu release.
+- `bluetooth_kernel_fix` is an opt-in workaround for the author's MediaTek
+  MT7922 system. It depends on `essential_drivers`, backs up
+  `/etc/default/grub` as `/etc/default/grub.backup.<timestamp>`, resolves the
+  exact kernel menu ID from `/boot/grub/grub.cfg`, and writes a one-time
+  `next_entry` with `grub-reboot`. It does not reboot; use
+  `LIS_BLUETOOTH_KERNEL_VERSION` to target a different installed kernel.
+  On an Ubuntu live ISO without an installed GRUB menu, the installer skips
+  kernel selection and leaves the boot configuration unchanged. Test this
+  path on a disposable live session with `bash tests/check_live_bluetooth.sh`.
+- Extension `metadata.json` pinning lives in `linux_configuration_setup`
+  (`lcs-tools patch-metadata`), not in this repository.
+
+
+## Repository dependencies
+
+This repository installs and runs **standalone** — it has no hard dependency on
+any sibling setup repository.
+
+- **Installer support:** the maintained MIT library is included in
+  `.installer-support/`, with its license and verifiable source manifest.
+  Framework discovery works offline without a private checkout or credentials.
+
+[Linux Configuration Setup](https://github.com/mikaeltorni/linux_configuration_setup) applies desktop settings after the base packages are in place.
