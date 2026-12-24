@@ -61,19 +61,37 @@ You can also install through [MT Stack](https://github.com/mikaeltorni/mt_stack)
 | Preview the selection as JSON | `bash install.sh --export-selection` |
 | Show all options | `bash install.sh --help` |
 
+| Open the menu with a saved selection | `sudo bash install.sh --config default.json` |
+
 In the menu, use the arrow keys to move, Space to toggle, Enter to apply and `q` to cancel.
+
+Listing and previewing do not need `sudo`. Installing does, and stops with a message if you leave it out.
 
 `--all` also selects the opt-in hardware items. The `bluetooth_kernel_fix` item edits the GRUB boot configuration and picks a specific kernel for the next boot, so do not use `--all` unless you want that.
 
-**Update:** run `git pull`, then run the installer again with the components you want. Installs are designed to be repeatable.
+### After installing
 
-**Uninstall:** `--uninstall` removes Chrome, balenaEtcher, SmartGit, VLC, OBS Studio, EasyEffects, GitHub CLI, Albert, the snap apps and the inotify settings. For the other components it only clears the installer's own record and leaves the packages in place.
+A successful install restarts the computer after a 10-second countdown unless you set `INSTALLER_NO_REBOOT=1`. If you skip it, restart yourself after installing NVIDIA drivers or the Bluetooth kernel workaround. Removing components does not restart the computer.
+
+### Update
+
+Run `git pull`, then run the installer again with the components you want. Installs are designed to be repeatable.
+
+### Uninstall
+
+`--uninstall` removes Chrome, balenaEtcher, SmartGit, VLC, OBS Studio, EasyEffects, GitHub CLI, Albert, the snap apps and the inotify settings. For the other components it only clears the installer's own record and leaves the packages in place; remove those with `sudo apt remove PACKAGE`, using the names in the [package list](docs/components.md#package-contents-per-component). Restart afterwards to return the file-watch limits to their system defaults.
 
 The [component reference](docs/components.md#installer-lifecycle) covers the remaining options, such as saved selections and the lists used by other installers.
 
 ## Environment variables
 
-All variables are optional. Put them after `sudo`, for example `sudo LIS_NODEJS_MAJOR=22 bash install.sh`.
+All variables are optional and apply to one run. Put them after `sudo`, because `sudo` normally drops variables set before it:
+
+```bash
+sudo LIS_NODEJS_MAJOR=22 INSTALLER_NO_REBOOT=1 bash install.sh --select nodejs
+```
+
+These are the ones you are most likely to change:
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -85,12 +103,17 @@ All variables are optional. Put them after `sudo`, for example `sudo LIS_NODEJS_
 | `LIS_INSTALLER_REQUIRE_GITHUB_LOGIN` | `0` | `1` asks for GitHub login even without a terminal |
 | `LIS_INOTIFY_MAX_USER_INSTANCES` | `1024` | Limit on file-watch instances per user |
 | `LIS_INOTIFY_MAX_USER_WATCHES` | `524288` | Limit on watched files per user |
+| `LIS_INOTIFY_MAX_QUEUED_EVENTS` | `65536` | Limit on file-watch events waiting to be read |
 | `LIS_BLUETOOTH_KERNEL_VERSION` | `6.17.0-40-generic` | Kernel chosen by the opt-in Bluetooth workaround |
 | `LIS_INSTALLER_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
-The [configuration reference](docs/configuration.md) covers SmartGit versions, file locations, test overrides and saved selections.
+The [configuration reference](docs/configuration.md) lists every variable, including SmartGit versions and file locations, and explains saved selections.
 
 ## Ubuntu GNOME package installer FAQ
+
+### Why does it say "No user session bus"?
+
+You are not in the graphical session of the user you are installing for, for example because you connected over SSH. Log in to the desktop, open a terminal there and run the command again.
 
 ### How do I list the available Ubuntu packages and tools?
 
@@ -116,12 +139,20 @@ Each run writes a timestamped file to `.log/` inside the checkout. Open the newe
 
 The driver files were updated while the old driver was still running. Save your work and restart. The [NVIDIA driver guide](docs/nvidia.md) explains how to check versions and how driver updates are handled.
 
-## Development and related Linux setup projects
+### Why was the GitHub login skipped?
 
-- [Development and tests](docs/development.md) describes the source files, test commands and design notes.
+The login needs a terminal and the GitHub CLI. Install both with `sudo bash install.sh --select gh_cli,github_login` from a terminal, or run `gh auth login` yourself later.
+
+## Related Linux setup projects
+
+This installer needs none of these projects. MT Stack uses it to install tmux and Kitty for tools that need them, such as [Linux Task Workspaces](https://github.com/mikaeltorni/linux_task_workspaces) (tmux) and [Linux Kitty Terminal Description](https://github.com/mikaeltorni/linux_kitty_terminal_description) (Kitty).
+
+- [MT Stack](https://github.com/mikaeltorni/mt_stack) installs this and the related projects from one menu. Optional.
 - [Linux Configuration Setup](https://github.com/mikaeltorni/linux_configuration_setup) applies GNOME desktop settings after packages are installed.
 - [Linux Programming Setup](https://github.com/mikaeltorni/linux_programming_setup) installs the Cursor editor and its extensions.
-- [Linux Installation Scripts Functions](https://github.com/mikaeltorni/linux_installation_scripts_functions) is the shared installer framework, already included here.
+- [Linux Installation Scripts Functions](https://github.com/mikaeltorni/linux_installation_scripts_functions) is the shared installer framework. A copy is already included here, so you do not need to download it.
+
+To change this project, see [development and tests](docs/development.md).
 
 ## License
 
