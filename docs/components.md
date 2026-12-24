@@ -13,7 +13,7 @@ terminal; the master installer drives it non-interactively.
 
 ```bash
 bash install.sh                 # interactive component selection (TTY), else defaults
-bash install.sh --config NAME   # load installation_configs/NAME
+bash install.sh --config NAME.json   # load installation_configs/NAME.json
 bash install.sh --default       # install all default-on components, no prompts
 bash install.sh --all           # install every component, no prompts
 bash install.sh --select a,b    # install exactly these component ids
@@ -177,12 +177,13 @@ bash install.sh --reconfigure a,b   # re-apply (idempotent) these component ids
 bash install.sh --uninstall a,b     # uninstall these component ids
 ```
 
-In the interactive menu (run `bash install.sh` on a terminal, or via the master
+In the interactive menu (run `sudo bash install.sh` on a terminal, or via the master
 installer), already-installed components show a green `✓`. Select one with
 **space** to **reconfigure** it (`~`), press **`u`** to mark it for **uninstall**
 (`✗`), or press **`r`** to reconfigure every installed component at once. Detection
 uses a live check where deterministic and otherwise an install receipt under
-`${XDG_STATE_HOME:-~/.local/state}/isc/receipts/`; a component without a reversal
+`/var/lib/mt-stack/receipts/` (or `~/.local/state/isc/receipts/` when run without
+`sudo`); a component without a reversal
 step simply clears that receipt on uninstall.
 
 
@@ -204,7 +205,7 @@ are the same IDs used by the terminal menu and programmatic actions.
 | `bash install.sh --detect` | Print `ID<TAB>installed` or `ID<TAB>absent`. |
 | `bash install.sh --export-selection` | Print selection JSON without applying it. |
 
-The shared interface also accepts `--config NAME` (an installation JSON name
+The shared interface also accepts `--config NAME.json` (an installation JSON name
 or path) and `--auth` (explicit permission for authenticated component actions).
 `--config=NAME`, `--select=ID,...`, `--reconfigure=ID,...`,
 `--uninstall=ID,...` and `--configure-component=ID` are equivalent forms.

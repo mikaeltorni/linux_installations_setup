@@ -4,14 +4,13 @@
 
 ## Environment variables
 
-`LIS_` is this repository's sanctioned environment-variable prefix: every
-repo-owned configuration knob reads the environment under that prefix. The one
-exception is the shared cross-repo installer-framework flag `INSTALLER_NO_REBOOT`
-(see below), which keeps its name because it is shared across the installer
-family.
+All variables are optional. Set them after `sudo` for a single run:
 
-The following environment variables are supported (each is read with a default,
-so all are optional; the table also lists where each is read):
+```bash
+sudo LIS_ETCHER_VERSION=latest INSTALLER_NO_REBOOT=1 bash install.sh --select etcher
+```
+
+The last column names the script that reads the value, or the file it ends up in.
 
 | Variable | Purpose | Default | Read / written in |
 | --- | --- | --- | --- |
@@ -43,17 +42,57 @@ so all are optional; the table also lists where each is read):
 | `LIS_BLUETOOTH_GRUB_BACKUP_DIR` | Where the timestamped GRUB backup is stored | directory of `LIS_BLUETOOTH_GRUB_CONFIG` | `bluetooth.sh` |
 | `LIS_NODEJS_MAJOR` | NodeSource major version to install | `22` | `nodejs_installer.sh` (writes the APT source) |
 | `LIS_NODESOURCE_APT_DIR` | APT root for the NodeSource keyring and list (test isolation) | `/etc/apt` | `nodejs_installer.sh` (writes keyring/source list) |
-| `NODESOURCE_GPG_FINGERPRINT` | Expected fingerprint of the NodeSource signing key (deliberately a pinned constant, not an env override) | `6F71F525282841EEDAF851B42F59B5F99B1BE0B4` | `nodejs_installer.sh` |
 
-Before applying or writing these values, `install.sh` checks whether each
-variable already exists in the system (current environment, `~/.bashrc`,
-`~/.profile`, `~/.zshrc`, `/etc/environment`, `systemctl --user show-environment`,
-and `~/.config/environment.d/*.conf`) and prints a
-`Notice: <VAR> already exists in <where> (current value: …) - the installer will
-overwrite/keep it` line via the framework's `isc_env_var_notice` helper (with a
-local fallback until the vendored `.installer-support` package is regenerated).
+The NodeSource signing key fingerprint is fixed in `lib/nodejs_installer.sh` and cannot be changed with a variable.
 
-Named selections live in `installation_configs/` and are loaded with
-`--config NAME`: `default` selects every default-on component,
-`empty` selects none. Each entry records per-component `on`, `favorite`,
-`startup`, `sticky`, `uninstall`, `workspace`, and `config_value` flags.
+### Shared installer settings
+
+These come from the included installer framework. Most people never need them.
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `ISC_LOG_LEVEL` | Detail level of the component log | `debug` |
+| `ISC_LOG_DIR` | Folder for the component log | `.log/` in the checkout |
+| `ISC_LOG_NAME` | File name of the component log | `installer_components.log` |
+| `ISC_RECEIPT_DIR` | Folder recording which components were installed | `/var/lib/mt-stack/receipts` when run as root, otherwise under `~/.local/state/isc/receipts/` |
+| `XDG_STATE_HOME` | Base folder for those records when `ISC_RECEIPT_DIR` is unset | `~/.local/state` |
+| `SAFE_SYSTEM_ACTION_BEEP_FILE` | Sound file played during the restart countdown | A sound from a neighbouring project if present, otherwise the terminal bell |
+
+### Notices about existing variables
+
+Before installing, the installer checks whether each variable is already set in
+your environment, `~/.bashrc`, `~/.profile`, `~/.zshrc`, `/etc/environment`,
+the `systemctl --user` environment or `~/.config/environment.d/*.conf`. If so, it
+prints a `Notice: <VAR> already exists in <where>` line. This is information
+only; check the value shown if you did not expect it.
+
+## Saved selections
+
+A saved selection is a JSON file in `installation_configs/`. Use its full file
+name, including `.json`:
+
+```bash
+sudo bash install.sh --config default.json
+```
+
+In a terminal this opens the menu with that selection loaded. Without a terminal
+it installs the selection directly. If the file name is not found, the installer
+logs a warning and uses the normal defaults, so check the spelling.
+
+| File | Selection |
+| --- | --- |
+| `default.json` | Every component that is on by default |
+| `empty.json` | Nothing extra; components already installed stay selected |
+
+To make your own, change the selection in the menu and choose a new file name
+when asked to save. To check a file first, run
+`bash install.sh --config NAME.json --export-selection`.
+
+Each component in the file has these settings:
+
+| Setting | Meaning |
+| --- | --- |
+| `on` | `1` selects the component |
+| `uninstall` | `1` removes it |
+| `favorite`, `startup`, `sticky`, `workspace` | Desktop choices used by the MT Stack menu: dock favourite, start at login, show on all workspaces, workspace number |
+| `config_value` | Extra value for components that have a settings screen |
