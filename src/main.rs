@@ -2,6 +2,7 @@
 
 mod bluetooth;
 mod inotify;
+mod nvidia;
 mod system;
 
 use std::process::ExitCode;
@@ -23,6 +24,7 @@ fn dispatch(command: &str, operands: &[String]) -> Option<bool> {
     match command {
         "configure-inotify" => exactly(operands).map(inotify::configure),
         "configure-bluetooth" => exactly(operands).map(bluetooth::configure),
+        "install-nvidia" => exactly(operands).map(nvidia::install),
         _ => None,
     }
 }

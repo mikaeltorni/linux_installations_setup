@@ -7,6 +7,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Once;
 
 /// Print a user-facing status line.
 ///
@@ -86,6 +87,19 @@ pub fn run_silent<S: AsRef<OsStr>>(program: &str, arguments: &[S]) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// Run a command and discard all of its output.
+///
+/// Parameters: program - command name; arguments - its arguments.
+/// Returns: true when it ran and exited with zero.
+pub fn run_quiet<S: AsRef<OsStr>>(program: &str, arguments: &[S]) -> bool {
+    Command::new(program)
+        .args(arguments)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 /// Read a command's standard output and hide its errors.
 ///
 /// Parameters: program - command name; arguments - its arguments.
@@ -137,6 +151,64 @@ fn report(kind: &str, value: &str) {
 /// Returns: None.
 pub fn note_sudo_required(step: &str) {
     report("sudo", step);
+}
+
+/// Read a setting from the environment.
+///
+/// Parameters: name - variable name.
+/// Returns: its value, or none when it is unset or empty.
+pub fn env_value(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+/// Quote a word for a command the user can paste into a shell.
+///
+/// Parameters: word - raw argument.
+/// Returns: the word, single-quoted only when it needs it.
+pub fn shell_quote(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+:,@%=".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
+
+/// Refresh the APT cache unless this installer run already did.
+///
+/// Parameters: none.
+/// Returns: None; a failed refresh is logged and does not stop the install.
+fn apt_update_once() {
+    static UPDATED: Once = Once::new();
+    UPDATED.call_once(|| {
+        if env_value("APT_UPDATED").is_some_and(|value| value != "0") {
+            return;
+        }
+        msg("Updating apt cache (ignoring transient repo errors)");
+        if !run("apt", &["update", "-y"]) {
+            log(
+                "warn",
+                "apt update returned non-zero, but continuing anyway.",
+            );
+            println!("WARNING: apt update returned non-zero, but continuing anyway.");
+        }
+        report("apt-updated", "");
+    });
+}
+
+/// Install APT packages without prompts.
+///
+/// Parameters: packages - package names.
+/// Returns: true when APT succeeds.
+pub fn apt_install(packages: &[&str]) -> bool {
+    apt_update_once();
+    log("debug", &format!("apt install: {}", packages.join(" ")));
+    Command::new("apt")
+        .args(["install", "-y"])
+        .args(packages)
+        .env("DEBIAN_FRONTEND", "noninteractive")
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 /// Write a file and log a failure.
