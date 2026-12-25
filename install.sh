@@ -75,6 +75,7 @@ if ! declare -F isc_env_var_notice >/dev/null 2>&1; then
   }
 fi
 
+source "$SCRIPT_DIR/lib/native.sh"
 source "$SCRIPT_DIR/lib/hardware.sh"
 source "$SCRIPT_DIR/lib/apt_helpers.sh"
 source "$SCRIPT_DIR/lib/bluetooth.sh"

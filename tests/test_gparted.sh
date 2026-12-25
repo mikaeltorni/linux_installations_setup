@@ -5,12 +5,13 @@ set -euo pipefail
 
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
-MOCK_DIR="$(mktemp -d)"
+source "$PROJECT_DIR/tests/sandbox.sh"
+MOCK_DIR="$SANDBOX_DIR/gparted"
+mkdir "$MOCK_DIR"
 MOCK_BIN="$MOCK_DIR/bin"
 MOCK_APT_LOG="$MOCK_DIR/apt.log"
 FAILURES=0
 
-trap 'rm -rf "$MOCK_DIR"' EXIT
 mkdir -p "$MOCK_BIN"
 
 cat > "$MOCK_BIN/apt" <<'MOCK_APT'

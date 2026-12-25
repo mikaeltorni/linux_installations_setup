@@ -7,52 +7,55 @@ set -euo pipefail
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
 
-TARGET_USER="${SUDO_USER:-$USER}"
-TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6 2>/dev/null || echo "/home/$TARGET_USER")"
-SCRIPT_DIR="$PROJECT_DIR"
-RUNTIME_DIR="/run/user/$(id -u "$TARGET_USER")"
-DISPLAY_VAL="${DISPLAY:-:0}"
-USER_BUS="unix:path=${RUNTIME_DIR}/bus"
-
 LIS_INSTALLER_LOG_LEVEL=error
-source "$PROJECT_DIR/lib/logging.sh"
-source "${ISC_FUNCTIONS_DIR:-$PROJECT_DIR/.installer-support}/installer_helpers.sh"
-source "$PROJECT_DIR/lib/apt_helpers.sh"
+source "$TEST_SCRIPT_DIR/native_stubs.sh"
 source "$PROJECT_DIR/lib/hardware.sh"
+export LIS_NVIDIA_APT_CONFIG_DIR="$STUB_DIR/apt.conf.d"
+unset LIS_NVIDIA_DRIVER_PACKAGE
 
 run_tests() {
   local passed=0 failed=0 total=0
 
-  check_func_exists() {
-    local func_name="$1"
+  # Install with stubbed commands and print the driver package APT received.
+  # Parameters: none; the stubs decide what is available.
+  # Returns: zero, printing the package or nothing.
+  installed_driver() {
+    : >"$STUB_CALLS"
+    install_nvidia_drivers >/dev/null 2>&1 || true
+    sed -n 's/^apt install -y \(nvidia-driver.*\)/\1/p' "$STUB_CALLS"
+  }
+
+  # Compare a value and count the result.
+  # Parameters: $1 - description; $2 - actual; $3 - expected.
+  # Returns: zero.
+  check_equal() {
     ((total++)) || true
-    echo -n "  $func_name... "
-    if grep -q "^${func_name}()" "$PROJECT_DIR/lib/hardware.sh"; then
+    echo -n "  $1... "
+    if [ "$2" = "$3" ]; then
       echo "PASS"
       ((passed++)) || true
     else
-      echo "FAIL: not found in hardware.sh"
+      echo "FAIL: got '$2', expected '$3'"
       ((failed++)) || true
     fi
   }
 
-  check_func_exists nvidia_gpu_detected
-  check_func_exists choose_nvidia_driver_package
-  check_func_exists install_nvidia_drivers
-  check_func_exists enable_nvidia_services
-
-  ((total++)) || true
-  echo -n "  selects ubuntu-drivers recommendation... "
-  ubuntu-drivers() {
-    printf 'driver   : nvidia-driver-595-open - distro non-free recommended\n'
-  }
-  if [ "$(choose_nvidia_driver_package)" = "nvidia-driver-595-open" ]; then
-    echo "PASS"
-    ((passed++)) || true
-  else
-    echo "FAIL"
-    ((failed++)) || true
-  fi
+  stub apt 'exit 0'
+  stub systemctl 'exit 0'
+  stub ubuntu-drivers 'echo "driver   : nvidia-driver-580-open - distro non-free recommended"'
+  check_equal "selects ubuntu-drivers recommendation" "$(installed_driver)" nvidia-driver-580-open
+  check_equal "override wins over the recommendation" \
+    "$(export LIS_NVIDIA_DRIVER_PACKAGE=nvidia-driver-1; installed_driver)" nvidia-driver-1
+  stub ubuntu-drivers 'exit 1'
+  stub apt-cache 'exit 0'
+  check_equal "prefers the newest fallback" "$(installed_driver)" nvidia-driver-595-open
+  stub apt-cache 'exit 1'
+  check_equal "installs no driver when none is known" "$(installed_driver)" ""
+  check_equal "tries every fallback, newest first" \
+    "$(sed -n 's/^apt-cache show nvidia-driver-//p' "$STUB_CALLS" | tr '\n' ' ')" \
+    "595-open 595 590 580 570 "
+  check_equal "enables the persistence service" \
+    "$(grep -c '^systemctl enable nvidia-persistenced' "$STUB_CALLS")" 1
 
   ((total++)) || true
   echo -n "  detects NVIDIA hardware through lspci... "
@@ -65,28 +68,9 @@ run_tests() {
     ((failed++)) || true
   fi
 
-  ((total++)) || true
-  echo -n "  modern NVIDIA fallback order... "
-  if grep -q 'nvidia-driver-595-open.*nvidia-driver-595.*nvidia-driver-590.*nvidia-driver-580.*nvidia-driver-570' "$PROJECT_DIR/lib/hardware.sh"; then
-    echo "PASS"
-    ((passed++)) || true
-  else
-    echo "FAIL: fallback order should prefer 595 before older drivers"
-    ((failed++)) || true
-  fi
-
-  ((total++)) || true
-  echo -n "  no 535 fallback... "
-  if ! grep -q 'fallback_versions=.*nvidia-driver-535' "$PROJECT_DIR/lib/hardware.sh"; then
-    echo "PASS"
-    ((passed++)) || true
-  else
-    echo "FAIL: 535 should not be a fallback driver"
-    ((failed++)) || true
-  fi
-
   echo ""
   echo "Results: $passed passed, $failed failed ($total total)"
+  [ "$failed" -eq 0 ]
 }
 
 run_tests

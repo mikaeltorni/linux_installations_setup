@@ -113,9 +113,6 @@ lis_install_nvidia() {
   local result=0
   if nvidia_gpu_detected; then
     install_nvidia_drivers || result=$?
-    if [ "$result" -eq 0 ]; then
-      enable_nvidia_services || result=$?
-    fi
   else
     msg "No NVIDIA GPU detected — skipping driver installation"
   fi

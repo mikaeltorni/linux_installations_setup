@@ -1,0 +1,16 @@
+[package]
+name = "lis-tools"
+version = "0.1.0"
+edition = "2021"
+# Ubuntu 24.04's own cargo package must be able to build this crate.
+rust-version = "1.75"
+description = "Installation steps for linux_installations_setup"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "lis-tools"
+path = "src/main.rs"
+
+[profile.release]
+strip = true

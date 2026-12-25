@@ -13,6 +13,7 @@ set -euo pipefail
 
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
+source "$PROJECT_DIR/tests/sandbox.sh"
 
 # Load install.sh's package/snap arrays and the component manifest in a
 # subshell with stubbed helpers (no system changes).
@@ -453,8 +454,8 @@ run_root_gate_checks() {
 check "application installers do not bypass [S] startup selection" application_installers_do_not_bypass_startup_selection
 check "root gate records non-root deferral via note_sudo_required" root_gate_records_non_root_deferral
 check "uninstall root gate uses note_sudo_required" grep -q 'note_sudo_required "$1"' "$PROJECT_DIR/lib/lifecycle.sh"
-check "sysctl write is root-gated with deferral" grep -q 'note_sudo_required.*INOTIFY_SYSCTL_FILE' "$PROJECT_DIR/lib/inotify_limits.sh"
-check "GRUB fix is root-gated with deferral" grep -q 'note_sudo_required.*grub-reboot' "$PROJECT_DIR/lib/bluetooth.sh"
+check "sysctl write is root-gated with deferral" grep -q 'note_sudo_required' "$PROJECT_DIR/src/inotify.rs"
+check "GRUB fix is root-gated with deferral" grep -q 'note_sudo_required' "$PROJECT_DIR/src/bluetooth.rs"
 }
 
 run_tests

@@ -20,6 +20,23 @@ def run_installer(directory, arguments, privileged=True, smi_status=0):
     print(f"directory={directory}, arguments={arguments}, privileged={privileged}, smi_status={smi_status}")
     script = r'''
 set -euo pipefail
+source "$PROJECT/tests/sandbox.sh"
+export STUB_UID="$MOCK_UID"
+stub ubuntu-drivers "echo 'driver   : nvidia-driver-595-open - distro non-free recommended'"
+stub systemctl 'exit 0'
+stub apt '
+if [ ! -f "$LIS_NVIDIA_APT_CONFIG_DIR/52nvidia-session-safety" ]; then
+  echo POLICY_MISSING_AT_INSTALL >> "$MOCK_APT_LOG"
+fi
+echo "$*" >> "$MOCK_APT_LOG"'
+stub nvidia-smi '
+if [ "$MOCK_SMI_STATUS" = 0 ]; then
+  echo "GPU 0: NVIDIA GeForce RTX 4090"
+else
+  echo "Failed to initialize NVML: Driver/library version mismatch" >&2
+  echo "NVML library version: 595.99" >&2
+fi
+exit "$MOCK_SMI_STATUS"'
 source "$PROJECT/install.sh"
 ensure_root() {
   # Simulate the root preflight. Parameters: none. Returns: success.
@@ -29,52 +46,17 @@ ensure_session_bus() {
   # Avoid contacting the desktop. Parameters: none. Returns: success.
   printf '%s\n' parameters=none 0
 }
-is_root() {
-  # Simulate privileges. Parameters: none. Returns: mocked root status.
-  printf '%s\n' parameters=none "$MOCK_ROOT_STATUS"
-  return "$MOCK_ROOT_STATUS"
-}
 nvidia_gpu_detected() {
   # Simulate an RTX 4090. Parameters: none. Returns: success.
   printf '%s\n' parameters=none 0
-}
-choose_nvidia_driver_package() {
-  # Preserve package-selection output. Parameters: none. Returns: driver package.
-  printf '%s\n' parameters=none >&2
-  printf '%s\n' nvidia-driver-595-open
-}
-apt_install() {
-  # Capture requests. Parameters: $@ - packages. Returns: success.
-  printf 'packages=%s\n' "$*"
-  if [ ! -f "$LIS_NVIDIA_APT_CONFIG_DIR/52nvidia-session-safety" ]; then
-    printf '%s\n' POLICY_MISSING_AT_INSTALL >> "$MOCK_APT_LOG"
-  fi
-  printf '%s\n' "$*" >> "$MOCK_APT_LOG"
-  printf '%s\n' 0
-}
-enable_nvidia_services() {
-  # Avoid changing services. Parameters: none. Returns: success.
-  printf '%s\n' parameters=none 0
-}
-nvidia-smi() {
-  # Simulate NVML. Parameters: $@ - query arguments. Returns: simulated status.
-  printf 'arguments=%s\n' "$*" >&2
-  if [ "$MOCK_SMI_STATUS" = 0 ]; then
-    printf '%s\n' 'GPU 0: NVIDIA GeForce RTX 4090'
-  else
-    printf '%s\n' 'Failed to initialize NVML: Driver/library version mismatch' >&2
-    printf '%s\n' 'NVML library version: 595.99' >&2
-  fi
-  printf 'status=%s\n' "$MOCK_SMI_STATUS" >&2
-  return "$MOCK_SMI_STATUS"
 }
 main_inner "$@"
 printf 'pending=%s\n' "${SUDO_REQUIRED_STEPS[*]}"
 '''
     environment = dict(os.environ, PROJECT=str(PROJECT), ISC_FUNCTIONS_DIR=str(FRAMEWORK),
-                       XDG_STATE_HOME=str(directory / "state"), LIS_INSTALLER_LOG_LEVEL="error",
+                       XDG_STATE_HOME_FOR_TEST=str(directory / "state"), LIS_INSTALLER_LOG_LEVEL="error",
                        LIS_NVIDIA_APT_CONFIG_DIR=str(directory / "apt.conf.d"),
-                       MOCK_ROOT_STATUS="0" if privileged else "1", MOCK_SMI_STATUS=str(smi_status),
+                       MOCK_UID="0" if privileged else "1000", MOCK_SMI_STATUS=str(smi_status),
                        MOCK_APT_LOG=str(directory / "apt.calls"))
     runner = directory / "run-installer.sh"
     runner.write_text(script)

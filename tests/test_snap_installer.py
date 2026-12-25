@@ -15,7 +15,7 @@ def snap_script(body: str) -> str:
             "need_cmd() { return 1; }",
             "apt_install() { printf 'apt:%s\\n' \"$*\"; }",
             "run_as_target() { :; }",
-            "source lib/app_installer.sh",
+            "source lib/snap_installer.sh",
             body,
         ]
     )
