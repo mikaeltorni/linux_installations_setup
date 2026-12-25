@@ -11,41 +11,6 @@ PROJECT = Path(__file__).resolve().parents[1]
 FRAMEWORK = PROJECT / ".installer-support"
 
 
-STUBS = {
-    "id": """if [ "$*" = -u ]; then echo "$MOCK_UID"; else exec /usr/bin/id "$@"; fi""",
-    "ubuntu-drivers": "echo 'driver   : nvidia-driver-595-open - distro non-free recommended'",
-    "apt": """if [ ! -f "$LIS_NVIDIA_APT_CONFIG_DIR/52nvidia-session-safety" ]; then
-  echo POLICY_MISSING_AT_INSTALL >> "$MOCK_APT_LOG"
-fi
-echo "$*" >> "$MOCK_APT_LOG"
-""",
-    "systemctl": "exit 0",
-    "nvidia-smi": """if [ "$MOCK_SMI_STATUS" = 0 ]; then
-  echo 'GPU 0: NVIDIA GeForce RTX 4090'
-else
-  echo 'Failed to initialize NVML: Driver/library version mismatch' >&2
-  echo 'NVML library version: 595.99' >&2
-fi
-exit "$MOCK_SMI_STATUS"
-""",
-}
-
-
-def write_stubs(directory):
-    """Create stand-ins for the commands the installer program runs.
-
-    Parameters: directory - folder to create and fill.
-    Returns: None.
-    """
-    print(f"directory={directory}")
-    directory.mkdir(exist_ok=True)
-    for name, body in STUBS.items():
-        path = directory / name
-        path.write_text(f"#!/bin/bash\n{body}\n")
-        path.chmod(0o755)
-    print(None)
-
-
 def run_installer(directory, arguments, privileged=True, smi_status=0):
     """Run the public installer dispatcher without host changes.
 
@@ -55,6 +20,23 @@ def run_installer(directory, arguments, privileged=True, smi_status=0):
     print(f"directory={directory}, arguments={arguments}, privileged={privileged}, smi_status={smi_status}")
     script = r'''
 set -euo pipefail
+source "$PROJECT/tests/sandbox.sh"
+export STUB_UID="$MOCK_UID"
+stub ubuntu-drivers "echo 'driver   : nvidia-driver-595-open - distro non-free recommended'"
+stub systemctl 'exit 0'
+stub apt '
+if [ ! -f "$LIS_NVIDIA_APT_CONFIG_DIR/52nvidia-session-safety" ]; then
+  echo POLICY_MISSING_AT_INSTALL >> "$MOCK_APT_LOG"
+fi
+echo "$*" >> "$MOCK_APT_LOG"'
+stub nvidia-smi '
+if [ "$MOCK_SMI_STATUS" = 0 ]; then
+  echo "GPU 0: NVIDIA GeForce RTX 4090"
+else
+  echo "Failed to initialize NVML: Driver/library version mismatch" >&2
+  echo "NVML library version: 595.99" >&2
+fi
+exit "$MOCK_SMI_STATUS"'
 source "$PROJECT/install.sh"
 ensure_root() {
   # Simulate the root preflight. Parameters: none. Returns: success.
@@ -71,10 +53,8 @@ nvidia_gpu_detected() {
 main_inner "$@"
 printf 'pending=%s\n' "${SUDO_REQUIRED_STEPS[*]}"
 '''
-    write_stubs(directory / "bin")
-    environment = dict(os.environ, PATH=f"{directory / 'bin'}:{os.environ['PATH']}",
-                       PROJECT=str(PROJECT), ISC_FUNCTIONS_DIR=str(FRAMEWORK),
-                       XDG_STATE_HOME=str(directory / "state"), LIS_INSTALLER_LOG_LEVEL="error",
+    environment = dict(os.environ, PROJECT=str(PROJECT), ISC_FUNCTIONS_DIR=str(FRAMEWORK),
+                       XDG_STATE_HOME_FOR_TEST=str(directory / "state"), LIS_INSTALLER_LOG_LEVEL="error",
                        LIS_NVIDIA_APT_CONFIG_DIR=str(directory / "apt.conf.d"),
                        MOCK_UID="0" if privileged else "1000", MOCK_SMI_STATUS=str(smi_status),
                        MOCK_APT_LOG=str(directory / "apt.calls"))

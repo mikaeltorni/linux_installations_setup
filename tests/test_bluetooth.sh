@@ -7,7 +7,7 @@ set -euo pipefail
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
 source "$TEST_SCRIPT_DIR/native_stubs.sh"
-FIXTURE_DIR="$STUB_DIR/fixture"
+FIXTURE_DIR="$SANDBOX_DIR/fixture"
 mkdir "$FIXTURE_DIR"
 LIS_INSTALLER_LOG_LEVEL=error
 
