@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Once;
 
@@ -225,5 +225,40 @@ pub fn write_file(path: &Path, content: &str) -> bool {
             );
             false
         }
+    }
+}
+
+/// A private directory that is deleted when it goes out of scope.
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    /// Create an unpredictable directory only this user can open.
+    ///
+    /// Parameters: none.
+    /// Returns: the directory, or none after logging the failure.
+    pub fn create() -> Option<Self> {
+        let path = capture("mktemp", &["-d"]).filter(|path| !path.is_empty());
+        if path.is_none() {
+            log("error", "Could not create a temporary directory.");
+        }
+        path.map(|path| Self(path.into()))
+    }
+
+    /// Give access to the directory's path.
+    ///
+    /// Parameters: self - directory.
+    /// Returns: its path.
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    /// Delete the directory and its content.
+    ///
+    /// Parameters: self - directory.
+    /// Returns: None.
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }

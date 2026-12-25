@@ -13,6 +13,7 @@ set -euo pipefail
 
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
+source "$PROJECT_DIR/tests/sandbox.sh"
 
 # Load install.sh's package/snap arrays and the component manifest in a
 # subshell with stubbed helpers (no system changes).

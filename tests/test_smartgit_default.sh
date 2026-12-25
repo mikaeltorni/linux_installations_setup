@@ -4,6 +4,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$SCRIPT_DIR/tests/sandbox.sh"
 component_listing="$(bash "$SCRIPT_DIR/install.sh" --list-components)"
 printf '%s\n' "$component_listing" | awk -F '\t' '
   $1 == "smartgit" {

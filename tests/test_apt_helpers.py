@@ -4,54 +4,8 @@
 import sys
 from pathlib import Path
 
-from bash_runner import run_bash
-
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-
-
-def test_detect_albert_obs_series_noble():
-    """detect_albert_obs_series should return xUbuntu_24.04 for noble."""
-    proc = run_bash(
-        "\n".join(
-            [
-                "set -euo pipefail",
-                "LIS_INSTALLER_LOG_LEVEL=error",
-                "source lib/logging.sh",
-                "msg() { :; }",
-                "need_cmd() { command -v \"$1\" >/dev/null 2>&1; }",
-                "apt_install() { :; }",
-                "run_as_target() { \"$@\"; }",
-                "lsb_release() { [ \"$1\" = \"-cs\" ] && printf 'noble\\n'; }",
-                "source lib/app_installer.sh",
-                "detect_albert_obs_series",
-            ]
-        )
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == "xUbuntu_24.04", proc.stdout
-
-
-def test_detect_albert_obs_series_override():
-    """detect_albert_obs_series should respect LIS_ALBERT_OBS_SERIES override."""
-    proc = run_bash(
-        "\n".join(
-            [
-                "set -euo pipefail",
-                "LIS_ALBERT_OBS_SERIES=xUbuntu_25.04",
-                "LIS_INSTALLER_LOG_LEVEL=error",
-                "source lib/logging.sh",
-                "msg() { :; }",
-                "need_cmd() { command -v \"$1\" >/dev/null 2>&1; }",
-                "apt_install() { :; }",
-                "run_as_target() { \"$@\"; }",
-                "source lib/app_installer.sh",
-                "detect_albert_obs_series",
-            ]
-        )
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.strip() == "xUbuntu_25.04", proc.stdout
 
 
 def test_apt_base_packages_populated():

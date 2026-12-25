@@ -1,8 +1,13 @@
 //! Installation steps for linux_installations_setup, called by install.sh.
 
+mod albert;
+mod apt_source;
 mod bluetooth;
+mod etcher;
 mod inotify;
 mod nvidia;
+mod packages;
+mod smartgit;
 mod system;
 
 use std::process::ExitCode;
@@ -25,6 +30,13 @@ fn dispatch(command: &str, operands: &[String]) -> Option<bool> {
         "configure-inotify" => exactly(operands).map(inotify::configure),
         "configure-bluetooth" => exactly(operands).map(bluetooth::configure),
         "install-nvidia" => exactly(operands).map(nvidia::install),
+        "install-chrome" => exactly(operands).map(packages::install_chrome),
+        "install-gh" => exactly(operands).map(packages::install_gh),
+        "install-nodejs" => exactly(operands).map(packages::install_nodejs),
+        "install-albert" => exactly(operands).map(albert::install),
+        "enable-albert-applications" => exactly(operands).map(albert::enable_applications),
+        "install-etcher" => exactly(operands).map(etcher::install),
+        "install-smartgit" => exactly(operands).map(smartgit::install),
         _ => None,
     }
 }
