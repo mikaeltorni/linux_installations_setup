@@ -8,3 +8,4 @@ linux_installations_setup-*.log
 .cursor/rules/programming-prompts-always-on.mdc
 # END programming-prompts-cursor
 /tmp/
+/target/

@@ -6,10 +6,9 @@ set -euo pipefail
 
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
-SCRIPT_DIR="$PROJECT_DIR"
 LIS_INSTALLER_LOG_LEVEL=error
 
-source "$PROJECT_DIR/lib/logging.sh"
+source "$TEST_SCRIPT_DIR/native_stubs.sh"
 source "$PROJECT_DIR/lib/inotify_limits.sh"
 
 run_tests() {
@@ -34,22 +33,13 @@ run_tests() {
     tmp="$(mktemp -d)"
     (
       export LIS_SYSCTL_D="$tmp"
-      PATH="$tmp/bin:$PATH"
-      mkdir -p "$tmp/bin"
-      cat >"$tmp/bin/sysctl" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${LIS_SYSCTL_D}/sysctl.argv"
-exit 0
-EOF
-      chmod +x "$tmp/bin/sysctl"
+      stub sysctl 'exit 0'
       source "$PROJECT_DIR/lib/inotify_limits.sh"
-      # Simulate the root context the component preflight guarantees.
-      is_root() { return 0; }
-      configure_inotify_limits
+      configure_inotify_limits || exit 1
       grep -q "fs.inotify.max_user_instances = 1024" "$tmp/99-inotify-desktop.conf" || exit 1
       grep -q "fs.inotify.max_user_watches = 524288" "$tmp/99-inotify-desktop.conf" || exit 1
       grep -q "fs.inotify.max_queued_events = 65536" "$tmp/99-inotify-desktop.conf" || exit 1
-      grep -q -- "-p $tmp/99-inotify-desktop.conf" "$tmp/sysctl.argv" || exit 1
+      grep -q -- "^sysctl -p $tmp/99-inotify-desktop.conf" "$STUB_CALLS" || exit 1
       inotify_limits_configured || exit 1
       remove_inotify_limits
       ! inotify_limits_configured || exit 1
@@ -66,9 +56,7 @@ EOF
     (
       export LIS_SYSCTL_D="$tmp"
       source "$PROJECT_DIR/lib/inotify_limits.sh"
-      is_root() { return 1; }
-      SUDO_NOTES=()
-      note_sudo_required() { SUDO_NOTES+=("$1"); }
+      export STUB_UID=1000
       configure_inotify_limits
       [ ! -e "$tmp/99-inotify-desktop.conf" ] || exit 1
       [ "${#SUDO_NOTES[@]}" -eq 1 ] || exit 1

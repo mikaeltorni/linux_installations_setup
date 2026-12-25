@@ -6,8 +6,10 @@ set -euo pipefail
 
 TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$TEST_SCRIPT_DIR")"
-FIXTURE_DIR="$(mktemp -d)"
-trap 'rm -rf -- "$FIXTURE_DIR"' EXIT
+source "$TEST_SCRIPT_DIR/native_stubs.sh"
+FIXTURE_DIR="$STUB_DIR/fixture"
+mkdir "$FIXTURE_DIR"
+LIS_INSTALLER_LOG_LEVEL=error
 
 export LIS_BLUETOOTH_KERNEL_VERSION="6.17.0-40-generic"
 export LIS_BLUETOOTH_GRUB_CONFIG="$FIXTURE_DIR/grub"
@@ -15,15 +17,7 @@ export LIS_BLUETOOTH_GRUB_CFG="$FIXTURE_DIR/grub.cfg"
 export LIS_BLUETOOTH_GRUB_ENV="$FIXTURE_DIR/grubenv"
 export LIS_BLUETOOTH_GRUB_BACKUP_DIR="$FIXTURE_DIR"
 
-msg() { :; }
-log() { :; }
-need_cmd() { command -v "$1" >/dev/null 2>&1; }
-
 source "$PROJECT_DIR/lib/bluetooth.sh"
-
-# The component preflight guarantees root in real runs; simulate that here so
-# the GRUB fixture writes proceed (the sandbox test user is not root).
-is_root() { return 0; }
 
 printf '%s\n' 'GRUB_DEFAULT=0' > "$LIS_BLUETOOTH_GRUB_CONFIG"
 printf '%s\n' \
@@ -31,16 +25,8 @@ printf '%s\n' \
   > "$LIS_BLUETOOTH_GRUB_CFG"
 : > "$LIS_BLUETOOTH_GRUB_ENV"
 
-grub-editenv() {
-  case "${2:-}" in
-    list) [ -f "$1" ] && sed -n 'p' "$1" ;;
-    *) return 1 ;;
-  esac
-}
-
-grub-reboot() {
-  printf 'next_entry=%s\n' "$1" > "$LIS_BLUETOOTH_GRUB_ENV"
-}
+stub grub-editenv '[ "$2" = list ] && cat "$1"'
+stub grub-reboot 'printf "next_entry=%s\n" "$1" >"$LIS_BLUETOOTH_GRUB_ENV"'
 
 run_tests() {
   local passed=0 failed=0 total=0
@@ -59,21 +45,32 @@ run_tests() {
     fi
   }
 
-  finds_exact_kernel_menu_id() {
-    [ "$(find_bluetooth_kernel_menu_id)" = "gnulinux-6.17.0-40-generic-advanced-test" ]
+  # Parameters: none. Returns: zero when a missing menu entry changes nothing.
+  refuses_missing_kernel_entry() {
+    ! LIS_BLUETOOTH_KERNEL_VERSION=1.2.3-missing configure_bluetooth_kernel_boot || return 1
+    [ ! -s "$LIS_BLUETOOTH_GRUB_ENV" ] && [ "$(count_backups)" -eq 0 ]
   }
 
+  # Parameters: none. Returns: zero, printing the number of GRUB backups.
+  count_backups() {
+    find "$FIXTURE_DIR" -maxdepth 1 -type f -name 'grub.backup.*' | wc -l
+  }
+
+  # Parameters: none. Returns: zero when reruns share one backup and changed
+  # defaults get a second one.
   backs_up_grub_config_once() {
-    backup_grub_default_config
-    backup_grub_default_config
-    local backup_count
-    backup_count="$(find "$FIXTURE_DIR" -maxdepth 1 -type f -name 'grub.backup.*' | wc -l)"
-    [ "$backup_count" -eq 1 ]
-    cmp -s "$LIS_BLUETOOTH_GRUB_CONFIG" "$(find "$FIXTURE_DIR" -maxdepth 1 -type f -name 'grub.backup.*' -print -quit)"
+    configure_bluetooth_kernel_boot && configure_bluetooth_kernel_boot || return 1
+    [ "$(count_backups)" -eq 1 ] || return 1
+    cmp -s "$LIS_BLUETOOTH_GRUB_CONFIG" "$FIXTURE_DIR"/grub.backup.* || return 1
+    printf '%s\n' 'GRUB_DEFAULT=saved' >"$LIS_BLUETOOTH_GRUB_CONFIG"
+    configure_bluetooth_kernel_boot && configure_bluetooth_kernel_boot || return 1
+    [ "$(count_backups)" -eq 2 ]
   }
 
   selects_next_boot_without_rebooting() {
-    configure_bluetooth_kernel_boot
+    : >"$LIS_BLUETOOTH_GRUB_ENV"
+    ! bluetooth_kernel_boot_configured || return 1
+    configure_bluetooth_kernel_boot || return 1
     [ "$(sed -n 's/^next_entry=//p' "$LIS_BLUETOOTH_GRUB_ENV")" = "gnulinux-6.17.0-40-generic-advanced-test" ]
     [ -f "$LIS_BLUETOOTH_GRUB_CONFIG" ]
     bluetooth_kernel_boot_configured
@@ -81,9 +78,7 @@ run_tests() {
 
   defers_grub_fix_when_not_root() {
     (
-      is_root() { return 1; }
-      SUDO_NOTES=()
-      note_sudo_required() { SUDO_NOTES+=("$1"); }
+      export STUB_UID=1000
       before="$(cat "$LIS_BLUETOOTH_GRUB_ENV" 2>/dev/null || true)"
       configure_bluetooth_kernel_boot
       after="$(cat "$LIS_BLUETOOTH_GRUB_ENV" 2>/dev/null || true)"
@@ -93,8 +88,8 @@ run_tests() {
     )
   }
 
-  check "finds the exact installed kernel menu ID" finds_exact_kernel_menu_id
-  check "backs up the GRUB defaults once and preserves its contents" backs_up_grub_config_once
+  check "refuses a kernel without a menu entry" refuses_missing_kernel_entry
+  check "backs up the GRUB defaults once per distinct content" backs_up_grub_config_once
   check "selects the next GRUB boot without rebooting" selects_next_boot_without_rebooting
   check "defers the GRUB fix with note_sudo_required when not root" defers_grub_fix_when_not_root
 
