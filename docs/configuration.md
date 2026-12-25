@@ -43,7 +43,7 @@ The last column names the script that reads the value, or the file it ends up in
 | `LIS_NODEJS_MAJOR` | NodeSource major version to install | `22` | `nodejs_installer.sh` (writes the APT source) |
 | `LIS_NODESOURCE_APT_DIR` | APT root for the NodeSource keyring and list (test isolation) | `/etc/apt` | `nodejs_installer.sh` (writes keyring/source list) |
 
-The NodeSource signing key fingerprint is fixed in `lib/nodejs_installer.sh` and cannot be changed with a variable.
+The NodeSource signing key fingerprint is fixed in `src/packages.rs` and cannot be changed with a variable.
 
 ### Shared installer settings
 

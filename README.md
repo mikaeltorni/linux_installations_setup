@@ -31,6 +31,8 @@ Everything except the opt-in items is selected by default. The [component refere
 - `sudo` access and an internet connection.
 - A terminal opened inside the graphical session of the user you are installing for.
 - Python 3, which the menu uses.
+- Rust's `cargo`, used to build the installer program. If it is missing, the first
+  component that needs it installs Ubuntu's `cargo` package.
 - A GitHub account only if you want the GitHub CLI login step.
 
 ## Quick start

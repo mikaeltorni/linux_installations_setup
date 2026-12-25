@@ -4,12 +4,15 @@
 
 ## Tests
 
-The tests simulate helper behavior and do not install packages:
+The tests do not install packages. `tests/sandbox.sh` gives installer tests a
+temporary home and a `PATH` with only stubs and harmless tools, so a command
+without a stub fails instead of reaching the system. Files named `check_*` are
+separate checks; some need a disposable live session.
 
 ```bash
-python3 tests/test_apt_helpers.py
-python3 tests/test_nvidia_updates.py
-for test_file in tests/*.sh; do
+python3 -m pytest -q tests
+cargo test
+for test_file in tests/test_*.sh; do
   bash "$test_file"
 done
 ```
@@ -21,22 +24,29 @@ bash -n install.sh lib/*.sh tests/*.sh
 python3 -m py_compile tests/*.py
 ```
 
-
 ## Module Layout
 
+The shell files are sourced by the menu, which calls their functions. They hold
+settings, detection, removal and package lists. `lis-tools`, the Rust program in
+`src/`, does the installation work.
+
+- `lib/native.sh`: builds `lis-tools` when it is missing or older than its
+  sources, runs it and collects its deferred steps
 - `lib/apt_packages.sh`: APT cache management and selectable package groups,
   including GParted and the opt-in essential hardware support group
-- `lib/app_installer.sh`: Chrome, Etcher, SmartGit, and GitHub CLI installation
-- `lib/apt_signing_key.sh`: pinned APT signing-key download, verification, and
-  keyring installation shared by Chrome, GitHub CLI, Albert, and Node.js
-- `lib/albert_installer.sh`: Albert OBS series detection, installation, and autostart
+- `lib/app_installer.sh`, `src/packages.rs`: Chrome, GitHub CLI and Node.js
+- `src/apt_source.rs`: pinned signing keys and repository files
+- `src/etcher.rs`, `src/smartgit.rs`: checksum-verified downloads
+- `lib/albert_installer.sh`, `src/albert.rs`: Albert OBS series, installation
+  and Applications provider
 - `lib/snap_installer.sh`: Snap application installation
-- `lib/hardware.sh`: NVIDIA detection, driver selection, update policy, NVML
-  health reporting, and service setup
+- `lib/hardware.sh`, `src/nvidia.rs`: NVIDIA detection, driver selection, update
+  policy, NVML health reporting and service setup
+- `src/system.rs`: messages, commands and temporary files shared by all steps
 - `assets/apt/52nvidia-session-safety`: additive unattended-upgrade exclusions
   for NVIDIA drivers, libraries, and versioned kernel-module packages
-- `lib/bluetooth.sh`: GRUB backup and one-time kernel selection for Bluetooth
-- `lib/inotify_limits.sh`: sysctl drop-in raising inotify instances/watches
+- `lib/bluetooth.sh`, `src/bluetooth.rs`: GRUB backup and one-time kernel selection for Bluetooth
+- `lib/inotify_limits.sh`, `src/inotify.rs`: sysctl drop-in raising inotify instances/watches
 - `lib/apt_helpers.sh`: Compatibility entry that sources package and app installers
 - `lib/lifecycle.sh`: Detect/uninstall helpers for selectable applications
 - `lib/nodejs_installer.sh`: Node.js 22 runtime installation
