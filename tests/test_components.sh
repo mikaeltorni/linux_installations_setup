@@ -97,6 +97,8 @@ groups_cover_base_packages() {
 # Parameters: none.
 # Returns: zero on success, non-zero on failure.
 feature_components_present() {
+  printf 'parameters=none\n' >&2
+  local result
   ( load_env
     local ids
     ids="$(printf '%s\n' "${ISC_COMPONENTS[@]}" | cut -d'|' -f1)"
@@ -109,6 +111,9 @@ feature_components_present() {
     done
     ! grep -Eq '^(core_utils|multimedia)$' <<<"$ids"
   )
+  result=$?
+  printf '%s\n' "$result" >&2
+  return "$result"
 }
 
 # essential_driver_component_is_opt_in_and_complete - scenario check for the component manifest contract.
@@ -207,6 +212,8 @@ baobab_default_install_and_favorite_contract() {
 # Parameters: none.
 # Returns: zero on success, non-zero on failure.
 startup_metadata_covers_installed_desktop_apps() {
+  printf 'parameters=none\n' >&2
+  local result
   ( load_env
     local output ids
     output="$(lis_list_startup_components)"
@@ -225,6 +232,9 @@ startup_metadata_covers_installed_desktop_apps() {
     grep -qx $'smartgit\tsmartgit.desktop\ton\t0' <<<"$output"
     grep -qx $'baobab\torg.gnome.baobab.desktop\toff\t0' <<<"$output"
   )
+  result=$?
+  printf '%s\n' "$result" >&2
+  return "$result"
 }
 
 # desktop_application_components_are_startup_capable - scenario check for the component manifest contract.
