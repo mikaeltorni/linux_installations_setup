@@ -35,9 +35,6 @@ bash install.sh --list-startup-components
                                 # print app startup metadata and defaults
 ```
 
-SmartGit is off for `--default` installs and remains available through
-`--select smartgit`. Changing this default does not uninstall an existing copy.
-
 Install the Snap apps through `--select snap_gitkraken,snap_spotify,snap_discord`.
 The installer attempts all selected apps and returns a nonzero status if any
 Snap installation fails.
@@ -59,7 +56,7 @@ VLC, OBS, and EasyEffects now have separate components and expose individual
 startup launcher candidates through
 `--list-startup-components`. In the master menu, **s** toggles launch at desktop
 login; rows selected for favourite and startup display `FS`. Existing default
-startup behavior is preserved for Spotify, GitKraken, SmartGit, EasyEffects, and Albert.
+startup behavior is preserved for Spotify, GitKraken, EasyEffects, and Albert.
 
 The same listing's fourth column carries each application's default display
 monitor for the master menu's **m** action (0 = unpinned). Spotify and Discord
@@ -108,7 +105,6 @@ applications supports the master menu's `[S]` startup action.
 | `virtualization` | KVM/libvirt virtualization stack | on |
 | `chrome` | Google Chrome | on |
 | `etcher` | balenaEtcher | on |
-| `smartgit` | SmartGit (official Linux archive) | off (opt-in) |
 | `snap_gitkraken` | GitKraken (snap) | on |
 | `snap_spotify` | Spotify (snap) | on |
 | `snap_discord` | Discord (snap) | on |
@@ -151,7 +147,6 @@ instead. Knowing the exact packages helps you audit what a component changes:
 | `virtualization` | `virtinst`, `virt-manager`, `libvirt-daemon-system`, `libvirt-clients`, `bridge-utils` |
 | `chrome` | Google Chrome `.deb` from the official Google repository |
 | `etcher` | balenaEtcher release (`LIS_ETCHER_VERSION`, default `latest`) |
-| `smartgit` | SmartGit pinned archive (`LIS_SMARTGIT_VERSION`) under `/opt` |
 | `snap_gitkraken` | `snap install gitkraken --classic` |
 | `snap_spotify` | `snap install spotify` |
 | `snap_discord` | `snap install discord` |
@@ -239,7 +234,7 @@ still apply.
 Components without a reversible uninstall callback clear their installation
 receipt only; they do not undo installed packages, downloaded models or settings.
 Live detection can therefore continue to report an installed resource afterward.
-This applies to: `git`, `curl`, `gpg`, `jq`, `p7zip`, `nodejs`, `tmux`, `github_login`, `gnome_tooling`, `build_tools`, `python_runtime`, `desktop_utils`, `audio_speech`, `terminal`, `remote_desktop`, `baobab`, `gparted`, `virtualization`, `essential_drivers`, `bluetooth_kernel_fix`, `nvidia`, `vlc`, `obs`, `easyeffects`, `chrome`, `etcher`, `smartgit`, `snap_gitkraken`, `snap_spotify`, `snap_discord`, `albert`.
+This applies to: `git`, `curl`, `gpg`, `jq`, `p7zip`, `nodejs`, `tmux`, `github_login`, `gnome_tooling`, `build_tools`, `python_runtime`, `desktop_utils`, `audio_speech`, `terminal`, `remote_desktop`, `baobab`, `gparted`, `virtualization`, `essential_drivers`, `bluetooth_kernel_fix`, `nvidia`, `vlc`, `obs`, `easyeffects`, `chrome`, `etcher`, `snap_gitkraken`, `snap_spotify`, `snap_discord`, `albert`.
 
 Base-system installation requires root (`sudo bash install.sh`); discovery
 and help do not. Successful installation retains the guarded reboot request;

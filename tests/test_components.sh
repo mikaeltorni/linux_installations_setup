@@ -97,18 +97,23 @@ groups_cover_base_packages() {
 # Parameters: none.
 # Returns: zero on success, non-zero on failure.
 feature_components_present() {
+  printf 'parameters=none\n' >&2
+  local result
   ( load_env
     local ids
     ids="$(printf '%s\n' "${ISC_COMPONENTS[@]}" | cut -d'|' -f1)"
     for want in git curl gpg jq p7zip vlc obs easyeffects \
                 virtualization remote_desktop tmux \
-                snap_gitkraken snap_spotify snap_discord chrome etcher smartgit \
+                snap_gitkraken snap_spotify snap_discord chrome etcher \
                 gh_cli github_login albert baobab essential_drivers bluetooth_kernel_fix \
                 nvidia inotify_limits; do
       grep -qx "$want" <<< "$ids" || exit 1
     done
     ! grep -Eq '^(core_utils|multimedia)$' <<<"$ids"
   )
+  result=$?
+  printf '%s\n' "$result" >&2
+  return "$result"
 }
 
 # essential_driver_component_is_opt_in_and_complete - scenario check for the component manifest contract.
@@ -207,12 +212,14 @@ baobab_default_install_and_favorite_contract() {
 # Parameters: none.
 # Returns: zero on success, non-zero on failure.
 startup_metadata_covers_installed_desktop_apps() {
+  printf 'parameters=none\n' >&2
+  local result
   ( load_env
     local output ids
     output="$(lis_list_startup_components)"
     ids="$(cut -f1 <<<"$output")"
     for want in terminal vlc obs easyeffects remote_desktop chrome etcher \
-                snap_gitkraken snap_spotify snap_discord smartgit albert nvidia \
+                snap_gitkraken snap_spotify snap_discord albert nvidia \
                 baobab virtualization; do
       grep -qx "$want" <<<"$ids" || exit 1
     done
@@ -222,9 +229,11 @@ startup_metadata_covers_installed_desktop_apps() {
     grep -qx $'snap_spotify\tspotify.desktop|spotify_spotify.desktop\ton\t1' <<<"$output"
     grep -qx $'snap_discord\tdiscord.desktop|discord_discord.desktop\ton\t1' <<<"$output"
     grep -qx $'chrome\tgoogle-chrome.desktop|com.google.Chrome.desktop\toff\t0' <<<"$output"
-    grep -qx $'smartgit\tsmartgit.desktop\ton\t0' <<<"$output"
     grep -qx $'baobab\torg.gnome.baobab.desktop\toff\t0' <<<"$output"
   )
+  result=$?
+  printf '%s\n' "$result" >&2
+  return "$result"
 }
 
 # desktop_application_components_are_startup_capable - scenario check for the component manifest contract.
@@ -300,7 +309,6 @@ favorite_defaults_preserve_existing_dock() {
     grep -qx $'snap_discord\tDiscord (snap)\ton\tDesktop applications' <<<"$components" || exit 1
     grep -qx $'snap_spotify\tspotify.desktop|spotify_spotify.desktop\ton\t1' <<<"$startup" || exit 1
     grep -qx $'snap_discord\tdiscord.desktop|discord_discord.desktop\ton\t1' <<<"$startup" || exit 1
-    grep -qx $'smartgit\tsmartgit.desktop\ton' <<<"$favorites" || exit 1
     grep -qx $'baobab\torg.gnome.baobab.desktop\ton' <<<"$favorites"
   )
   result=$?

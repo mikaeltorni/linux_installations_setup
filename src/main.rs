@@ -7,7 +7,6 @@ mod etcher;
 mod inotify;
 mod nvidia;
 mod packages;
-mod smartgit;
 mod system;
 
 use std::process::ExitCode;
@@ -26,7 +25,8 @@ fn exactly<const N: usize>(operands: &[String]) -> Option<[&str; N]> {
 /// Parameters: command - command name; operands - values after it.
 /// Returns: the step's success, or none for a malformed command line.
 fn dispatch(command: &str, operands: &[String]) -> Option<bool> {
-    match command {
+    eprintln!("command={command} operands={operands:?}");
+    let result = match command {
         "configure-inotify" => exactly(operands).map(inotify::configure),
         "configure-bluetooth" => exactly(operands).map(bluetooth::configure),
         "install-nvidia" => exactly(operands).map(nvidia::install),
@@ -36,9 +36,10 @@ fn dispatch(command: &str, operands: &[String]) -> Option<bool> {
         "install-albert" => exactly(operands).map(albert::install),
         "enable-albert-applications" => exactly(operands).map(albert::enable_applications),
         "install-etcher" => exactly(operands).map(etcher::install),
-        "install-smartgit" => exactly(operands).map(smartgit::install),
         _ => None,
-    }
+    };
+    eprintln!("{result:?}");
+    result
 }
 
 /// Run the requested step and report its status.
