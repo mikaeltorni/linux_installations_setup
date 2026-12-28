@@ -20,7 +20,7 @@ Pick the software you want from one terminal menu, or name it on the command lin
 - **Development and system packages:** build tools, Python libraries, GNOME tools, X11 utilities and audio packages.
 - **Desktop applications:** Kitty, VLC, OBS Studio, EasyEffects, Remmina, Baobab, GParted, Chrome, balenaEtcher, GitKraken, Spotify, Discord, Albert and virt-manager with KVM.
 - **NVIDIA drivers**, only when an NVIDIA GPU is found. Unattended driver updates are held back so they do not break a running desktop session.
-- **Opt-in items:** SmartGit, Linux firmware with Bluetooth packages, and a kernel workaround for one MediaTek MT7922 system.
+- **Opt-in items:** Linux firmware with Bluetooth packages and a kernel workaround for one MediaTek MT7922 system.
 
 Everything except the opt-in items is selected by default. The [component reference](docs/components.md) lists every ID and package. This project installs software; it does not change GNOME settings or keyboard shortcuts.
 
@@ -81,7 +81,7 @@ Run `git pull`, then run the installer again with the components you want. Insta
 
 ### Uninstall
 
-`--uninstall` removes Chrome, balenaEtcher, SmartGit, VLC, OBS Studio, EasyEffects, GitHub CLI, Albert, the snap apps and the inotify settings. For the other components it only clears the installer's own record and leaves the packages in place; remove those with `sudo apt remove PACKAGE`, using the names in the [package list](docs/components.md#package-contents-per-component). Restart afterwards to return the file-watch limits to their system defaults.
+`--uninstall` removes Chrome, balenaEtcher, VLC, OBS Studio, EasyEffects, GitHub CLI, Albert, the snap apps and the inotify settings. For the other components it only clears the installer's own record and leaves the packages in place; remove those with `sudo apt remove PACKAGE`, using the names in the [package list](docs/components.md#package-contents-per-component). Restart afterwards to return the file-watch limits to their system defaults.
 
 The [component reference](docs/components.md#installer-lifecycle) covers the remaining options, such as saved selections and the lists used by other installers.
 
@@ -109,7 +109,7 @@ These are the ones you are most likely to change:
 | `LIS_BLUETOOTH_KERNEL_VERSION` | `6.17.0-40-generic` | Kernel chosen by the opt-in Bluetooth workaround |
 | `LIS_INSTALLER_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
-The [configuration reference](docs/configuration.md) lists every variable, including SmartGit versions and file locations, and explains saved selections.
+The [configuration reference](docs/configuration.md) lists every variable and explains saved selections.
 
 ## Ubuntu GNOME package installer FAQ
 

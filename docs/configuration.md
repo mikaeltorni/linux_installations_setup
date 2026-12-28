@@ -23,12 +23,6 @@ The last column names the script that reads the value, or the file it ends up in
 | `LIS_APP_APT_DIR` | APT config root for the Chrome/gh installers (test isolation) | `/etc/apt` | `app_installer.sh` (writes keyring/source list) |
 | `LIS_INSTALLER_REQUIRE_GITHUB_LOGIN` | Force GitHub login even without a TTY | `0` | `system_services.sh` |
 | `INSTALLER_NO_REBOOT` | Shared installer-framework flag: skip the final reboot when set to `1` (cross-repo exception to the `LIS_` prefix) | `0` | `install.sh` |
-| `LIS_SMARTGIT_VERSION` | SmartGit release directory name | `26.1.059` | `app_installer.sh`, `lifecycle.sh` |
-| `LIS_SMARTGIT_ARCHIVE_URL` | SmartGit Linux archive URL | Official pinned archive | `app_installer.sh` |
-| `LIS_SMARTGIT_ARCHIVE_SHA256` | Expected SHA-256 for the archive | [Official pinned checksum](https://www.smartgit.dev/download/) | `app_installer.sh` |
-| `LIS_SMARTGIT_INSTALL_ROOT` | Root directory for the versioned archive and stable symlink | `/opt` | `app_installer.sh` |
-| `LIS_SMARTGIT_DESKTOP_FILE` | SmartGit .desktop file path | `/usr/share/applications/smartgit.desktop` | `app_installer.sh`, `lifecycle.sh` |
-| `LIS_SMARTGIT_LAUNCHER` | SmartGit launcher symlink path | `/usr/local/bin/smartgit` | `app_installer.sh`, `lifecycle.sh` |
 | `LIS_INSTALLER_LOG_LEVEL` | Minimum log level: `debug`, `info`, `warn`, or `error` | `info` | `logging.sh` |
 | `LIS_INSTALLER_PRODUCTION` | Emit JSON log records when set to `1` | `0` | `logging.sh` |
 | `LIS_FEATURES` | Legacy comma-separated component-id filter, forwarded to `--select` when no explicit selection is given | empty | `install.sh` |

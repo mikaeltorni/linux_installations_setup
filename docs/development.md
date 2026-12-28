@@ -36,7 +36,7 @@ settings, detection, removal and package lists. `lis-tools`, the Rust program in
   including GParted and the opt-in essential hardware support group
 - `lib/app_installer.sh`, `src/packages.rs`: Chrome, GitHub CLI and Node.js
 - `src/apt_source.rs`: pinned signing keys and repository files
-- `src/etcher.rs`, `src/smartgit.rs`: checksum-verified downloads
+- `src/etcher.rs`: checksum-verified downloads
 - `lib/albert_installer.sh`, `src/albert.rs`: Albert OBS series, installation
   and Applications provider
 - `lib/snap_installer.sh`: Snap application installation
