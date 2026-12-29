@@ -105,14 +105,18 @@ pub fn install_gh([apt_dir, keyring, source]: [&str; 3]) -> bool {
 /// downloaded or executed.
 ///
 /// Parameters: operands - APT root and Node.js major version.
-/// Returns: true when the repository is configured and APT was asked to
-/// install; the caller checks the active version.
+/// Returns: true when setup and package installation succeed. The caller verifies Node and npm.
 pub fn install_nodejs([apt_dir, major]: [&str; 2]) -> bool {
+    eprintln!("apt_dir={apt_dir} major={major}");
     msg("Installing Node.js 22 and npm from NodeSource");
-    apt_install(&["ca-certificates", "curl", "gnupg"]);
+    if !apt_install(&["ca-certificates", "curl", "gnupg"]) {
+        eprintln!("false");
+        return false;
+    }
     let keyring = format!("{apt_dir}/keyrings/nodesource.gpg");
     let source = format!("{apt_dir}/sources.list.d/nodesource.list");
     if !install_key(&NODE_KEY, apt_dir, &keyring) {
+        eprintln!("false");
         return false;
     }
     log(
@@ -130,8 +134,11 @@ pub fn install_nodejs([apt_dir, major]: [&str; 2]) -> bool {
         "apt update failed after adding the NodeSource repository",
     ) {
         remove(&[&source, &keyring]);
+        eprintln!("false");
         return false;
     }
-    apt_install(&["nodejs"]);
-    true
+    // Restore npm even when the current NodeSource package is already installed.
+    let installed = apt_install(&["--reinstall", "nodejs"]);
+    eprintln!("{installed}");
+    installed
 }

@@ -108,9 +108,11 @@ gh_reports_failure_and_repairs_the_keyring() {
 # Returns: zero.
 apt_provides_node() {
   printf 'version=%s\n' "$1"
-  stub apt "[ \"\$*\" = 'install -y nodejs' ] || exit 0
+  stub apt "[ \"\$*\" = 'install -y --reinstall nodejs' ] || exit 0
 for tool in node npm; do
-  printf '#!/bin/bash\necho $1\n' >'$STUB_DIR'/\$tool
+  version=$1
+  [ \$tool != npm ] || version=10.9.0
+  printf '#!/bin/bash\necho %s\n' \$version >'$STUB_DIR'/\$tool
   chmod +x '$STUB_DIR'/\$tool
 done"
   printf '0\n'
@@ -146,8 +148,33 @@ node_failures_are_reported() {
   apt_root_is_clean
 }
 
+# Require working npm before reusing Node and after a repair.
+# Parameters: none.
+# Returns: zero when all mocked repairs and rejections behave as expected.
+node_requires_npm() {
+  printf 'parameters=none\n' >&2
+  local body
+  for body in '' 'echo 10.9.0; exit 1' 'echo garbage' 'exit 0'; do
+    start_case "$NODE_PIN"
+    stub node 'echo v22.1.0'
+    if [[ -n "$body" ]]; then stub npm "$body"; fi
+    refute capture_run detect_nodejs_22
+    refute capture_run install_nodejs_22
+    said 'npm'
+    apt_provides_node v22.1.0
+    capture_run install_nodejs_22
+    called '^apt install -y --reinstall nodejs$'
+    capture_run detect_nodejs_22
+  done
+  start_case "$NODE_PIN"
+  stub apt '[ "$*" != "install -y --reinstall nodejs" ] || exit 1'
+  refute capture_run install_nodejs_22
+  refute said 'installation completed'
+  printf '0\n' >&2
+}
+
 run_cases chrome_trusts_the_pinned_key chrome_refuses_other_keys \
   chrome_failed_package_drops_the_source unusable_keys_change_nothing \
   installed_chrome_is_skipped gh_uses_the_pinned_repository gh_falls_back_to_ubuntu \
   gh_reports_failure_and_repairs_the_keyring node_is_installed_and_checked \
-  node_failures_are_reported
+  node_failures_are_reported node_requires_npm
