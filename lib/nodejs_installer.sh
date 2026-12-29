@@ -25,18 +25,22 @@ nodejs_major_version() {
 # version 22. This deliberately rejects newer majors because the component
 # promises the Node.js 22 LTS release line.
 # Parameters: none.
-# Returns: zero when the requested Node major is active.
+# Returns: zero when the requested Node major and a working npm are active.
 detect_nodejs_22() {
   printf 'parameters=none\n' >&2
-  local status=0
-  [[ "$(nodejs_major_version)" == "$LIS_NODEJS_MAJOR" ]] || status=1
+  local status=1 npm_version
+  if [[ "$(nodejs_major_version)" == "$LIS_NODEJS_MAJOR" ]] &&
+      npm_version="$(npm --version 2>/dev/null)" &&
+      [[ "$npm_version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+    status=0
+  fi
   printf '%s\n' "$status" >&2
   return "$status"
 }
 
 # Install Node.js 22 with npm from NodeSource's signed APT repository.
 # Parameters: none.
-# Returns: zero when Node.js 22 is active; non-zero when the key cannot be
+# Returns: zero when Node.js 22 and npm are active; non-zero when the key cannot be
 # verified or the repository or package setup fails.
 install_nodejs_22() {
   printf 'parameters=none\n' >&2
@@ -51,7 +55,7 @@ install_nodejs_22() {
   fi
   hash -r
   if ! detect_nodejs_22; then
-    log "error" "Node.js 22 installation completed but the active node major is $(nodejs_major_version)"
+    log "error" "Node.js 22 installation completed but verification failed (active node major is $(nodejs_major_version), working npm required)"
     printf '1\n' >&2
     return 1
   fi

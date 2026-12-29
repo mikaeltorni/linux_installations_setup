@@ -93,6 +93,8 @@ All variables are optional and apply to one run. Put them after `sudo`, because 
 sudo LIS_NODEJS_MAJOR=22 INSTALLER_NO_REBOOT=1 bash install.sh --select nodejs
 ```
 
+The `nodejs` component reuses the requested Node.js major version only when `npm --version` also succeeds and prints a version number. If npm is missing or broken, selecting `nodejs` reinstalls the NodeSource package and checks both commands again.
+
 These are the ones you are most likely to change:
 
 | Variable | Default | What it does |
