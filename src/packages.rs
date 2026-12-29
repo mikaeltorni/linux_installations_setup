@@ -108,11 +108,13 @@ pub fn install_gh([apt_dir, keyring, source]: [&str; 3]) -> bool {
 /// Returns: true when the repository is configured and APT was asked to
 /// install; the caller checks the active version.
 pub fn install_nodejs([apt_dir, major]: [&str; 2]) -> bool {
+    eprintln!("apt_dir={apt_dir} major={major}");
     msg("Installing Node.js 22 and npm from NodeSource");
     apt_install(&["ca-certificates", "curl", "gnupg"]);
     let keyring = format!("{apt_dir}/keyrings/nodesource.gpg");
     let source = format!("{apt_dir}/sources.list.d/nodesource.list");
     if !install_key(&NODE_KEY, apt_dir, &keyring) {
+        eprintln!("false");
         return false;
     }
     log(
@@ -130,8 +132,10 @@ pub fn install_nodejs([apt_dir, major]: [&str; 2]) -> bool {
         "apt update failed after adding the NodeSource repository",
     ) {
         remove(&[&source, &keyring]);
+        eprintln!("false");
         return false;
     }
     apt_install(&["nodejs"]);
+    eprintln!("true");
     true
 }

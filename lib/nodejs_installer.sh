@@ -24,8 +24,14 @@ nodejs_major_version() {
 # detect_nodejs_22 - Return success only when the active node binary is major
 # version 22. This deliberately rejects newer majors because the component
 # promises the Node.js 22 LTS release line.
+# Parameters: none.
+# Returns: zero when the requested Node major is active.
 detect_nodejs_22() {
-  [[ "$(nodejs_major_version)" == "$LIS_NODEJS_MAJOR" ]]
+  printf 'parameters=none\n' >&2
+  local status=0
+  [[ "$(nodejs_major_version)" == "$LIS_NODEJS_MAJOR" ]] || status=1
+  printf '%s\n' "$status" >&2
+  return "$status"
 }
 
 # Install Node.js 22 with npm from NodeSource's signed APT repository.
